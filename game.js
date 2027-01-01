@@ -38,7 +38,7 @@ let simulationAccumulator = 0;
 let jumpQueued = false, attackQueued = false, dashQueued = false, mapOpen = false;
 const legacy2d = new URLSearchParams(location.search).has('legacy2d');
 const developerDepth = new URLSearchParams(location.search).has('depthLab') || localStorage.getItem('vanta.devDepthLab') === '1';
-const hasCampaignSave = () => localStorage.getItem('echoes-vanta-save-v1') !== null;
+const hasCampaignSave = () => ['echoes-vanta-save-v2', 'echoes-vanta-save-v2.backup', 'echoes-vanta-save-v1'].some(key => localStorage.getItem(key) !== null);
 depthButton?.classList.toggle('hidden', !developerDepth);
 depthClose?.classList.toggle('hidden', !developerDepth);
 continueButton?.classList.toggle('hidden', !hasCampaignSave());
@@ -246,4 +246,4 @@ function drawAtmosphere(cam){
   ctx.save();const fog=ctx.createLinearGradient(0,cam.y,0,cam.y+H);fog.addColorStop(0,'rgba(6,10,24,0)');fog.addColorStop(.7,'rgba(6,14,25,.02)');fog.addColorStop(1,'rgba(5,7,14,.42)');ctx.fillStyle=fog;ctx.fillRect(cam.x,cam.y,W,H);
   const vignette=ctx.createRadialGradient(cam.x+W/2,cam.y+H*.46,Math.min(W,H)*.23,cam.x+W/2,cam.y+H*.46,Math.max(W,H)*.78);vignette.addColorStop(.55,'rgba(0,0,0,0)');vignette.addColorStop(1,'rgba(0,0,0,.48)');ctx.fillStyle=vignette;ctx.fillRect(cam.x,cam.y,W,H);ctx.restore();
 }
-function loop(t){const frameDt=Math.min(.25,(t-last)/1000||0);last=t;if(running){simulationAccumulator+=frameDt;while(simulationAccumulator>=FIXED_DT){update(FIXED_DT);simulationAccumulator-=FIXED_DT;}draw();}else{time+=frameDt;draw();}requestAnimationFrame(loop);}requestAnimationFrame(loop);
+function loop(t){const frameDt=Math.min(.25,(t-last)/1000||0);last=t;const unifiedVisible=depthPrototype&&!depthPrototype.classList.contains('hidden');if(!unifiedVisible){if(running){simulationAccumulator+=frameDt;while(simulationAccumulator>=FIXED_DT){update(FIXED_DT);simulationAccumulator-=FIXED_DT;}draw();}else{time+=frameDt;draw();}}requestAnimationFrame(loop);}requestAnimationFrame(loop);
