@@ -18,7 +18,7 @@
 - Headless `bpy` scripting and GLB export: `BPY_OK 5.3.0`; the exported file was identified as a glTF binary model, version 2.
 - GLB re-import: 19 mesh objects, 480 estimated triangle primitives, 8 materials, 23 armature bones, and 13 authored actions were found.
 - JavaScript syntax checks passed for [`three-room.js`](../three-room.js) and [`game.js`](../game.js); workspace problem scan reported no errors for the touched runtime files and [`index.html`](../index.html).
-- Browser verification passed at the local game page with the GLB/rigger asset status and no page errors or failed requests. A live capture was saved as [`pilgrim-glb-live.png`](../pilgrim-glb-live.png).
+- Browser verification passed at the local game page with the GLB/rigger asset status and no page errors or failed requests. The reusable browser evidence is organized under [`docs/evidence/character/`](./evidence/character/).
 
 ### Prompt 02A correction pass
 
@@ -27,9 +27,9 @@
 - Corrected exported socket placement to world-authored positions, preserved foot/blade markers, and replaced the detached provisional blade display with a hand-level visual attachment on the orientation root.
 - Delayed Depth Lab strike resolution until the 85–200 ms sword-contact window; keypress now starts anticipation and does not deal immediate damage.
 - Added independent mantle swing weighting/secondary motion in the runtime pass.
-- Captured and visually inspected the browser acceptance set: [`prompt02a-standing-left.png`](../prompt02a-standing-left.png), [`prompt02a-standing-right.png`](../prompt02a-standing-right.png), [`prompt02a-running-left.png`](../prompt02a-running-left.png), [`prompt02a-running-right.png`](../prompt02a-running-right.png), [`prompt02a-jump-apex.png`](../prompt02a-jump-apex.png), [`prompt02a-landing.png`](../prompt02a-landing.png), [`prompt02a-dash.png`](../prompt02a-dash.png), [`prompt02a-sword-anticipation.png`](../prompt02a-sword-anticipation.png), [`prompt02a-sword-contact.png`](../prompt02a-sword-contact.png), and [`prompt02a-sword-recovery.png`](../prompt02a-sword-recovery.png).
-- Ran simulated frame pacing at 30 FPS (34 ms steps), 60 FPS (17 ms steps), and 120 FPS (9 ms steps), saving [`prompt02a-fps-30.png`](../prompt02a-fps-30.png), [`prompt02a-fps-60.png`](../prompt02a-fps-60.png), and [`prompt02a-fps-120.png`](../prompt02a-fps-120.png). The browser run reported no page errors or failed requests.
-- Final current-build browser smoke capture: [`prompt02a-final-browser.png`](../prompt02a-final-browser.png), loading `PILGRIM ASSET: GLB / RIGGED / 13 CLIPS` with zero page errors and zero failed requests.
+- Captured and visually inspected the browser acceptance set under [`docs/evidence/prompt-02a/`](./evidence/prompt-02a/).
+- Ran simulated frame pacing at 30 FPS, 60 FPS, and 120 FPS, saving the corresponding evidence under [`docs/evidence/prompt-02a/`](./evidence/prompt-02a/). The browser run reported no page errors or failed requests.
+- Final current-build browser smoke capture: [`prompt02a-final-browser.png`](./evidence/prompt-02a/prompt02a-final-browser.png), loading `PILGRIM ASSET: GLB / RIGGED / 13 CLIPS` with zero page errors and zero failed requests.
 
 ### Still unverified / next pass
 
@@ -50,10 +50,10 @@
 
 ### Browser evidence
 
-- [`prompt03-left.png`](../prompt03-left.png)
-- [`prompt03-right.png`](../prompt03-right.png)
-- [`prompt03-contact.png`](../prompt03-contact.png)
-- [`prompt03-right-hit.png`](../prompt03-right-hit.png)
+- [`prompt03-left.png`](./evidence/prompt-03/prompt03-left.png)
+- [`prompt03-right.png`](./evidence/prompt-03/prompt03-right.png)
+- [`prompt03-contact.png`](./evidence/prompt-03/prompt03-contact.png)
+- [`prompt03-right-hit.png`](./evidence/prompt-03/prompt03-right-hit.png)
 
 The live browser reported `PILGRIM ASSET: GLB / RIGGED / 13 CLIPS` with no page errors or failed requests. A headless GLB inspection confirmed exactly one `Pale_Blade` mesh node. Prompt 03 was implemented in the 2.5D Depth Lab only; the original 2D campaign and WASM core were not modified.
 
@@ -63,8 +63,8 @@ The live browser reported `PILGRIM ASSET: GLB / RIGGED / 13 CLIPS` with no page 
 - Ten seconds of continuous movement ended with `controllerVisualDrift: 0` and `weaponHandSeparation: 0`.
 - Twenty direction reversals ended with `controllerVisualDrift: 0` and `weaponHandSeparation: 0`.
 - Dash-then-attack, attack-then-respawn, and stationary-enemy-at-2.2-unit scenarios were exercised in-browser with no page errors or failed requests.
-- Final visual captures: [`prompt03-corrected-left.png`](../prompt03-corrected-left.png), [`prompt03-corrected-right.png`](../prompt03-corrected-right.png), and [`prompt03-focused-socketed.png`](../prompt03-focused-socketed.png).
-- Directional isolated combat now hits at 0.5, 1.0, 1.5, 1.75 and 2.2 units in both right-facing and left-facing tests. Final captures: [`prompt03-final-left-attack.png`](../prompt03-final-left-attack.png) and [`prompt03-final-right-directional.png`](../prompt03-final-right-directional.png).
+- Final visual captures: [`prompt03-corrected-left.png`](./evidence/prompt-03/prompt03-corrected-left.png), [`prompt03-corrected-right.png`](./evidence/prompt-03/prompt03-corrected-right.png), and [`prompt03-focused-socketed.png`](./evidence/prompt-03/prompt03-focused-socketed.png).
+- Directional isolated combat now hits at 0.5, 1.0, 1.5, 1.75 and 2.2 units in both right-facing and left-facing tests. Final captures: [`prompt03-final-left-attack.png`](./evidence/prompt-03/prompt03-final-left-attack.png) and [`prompt03-final-right-directional.png`](./evidence/prompt-03/prompt03-final-right-directional.png).
 
 ## Prompt 04 — Ash Choir encounters
 
@@ -77,9 +77,74 @@ The live browser reported `PILGRIM ASSET: GLB / RIGGED / 13 CLIPS` with no page 
 
 ### Browser evidence
 
-- Walker rest/wind-up/contact/recovery captures: [`prompt04-gallery-rest.png`](../prompt04-gallery-rest.png), [`prompt04-gallery-windup-verified.png`](../prompt04-gallery-windup-verified.png), [`prompt04-gallery-contact.png`](../prompt04-gallery-contact.png), and [`prompt04-gallery-recovery.png`](../prompt04-gallery-recovery.png).
-- Sentinel rest/wind-up/bolt/recovery captures: [`prompt04-reservoir-rest.png`](../prompt04-reservoir-rest.png), [`prompt04-reservoir-windup.png`](../prompt04-reservoir-windup.png), [`prompt04-reservoir-bolt.png`](../prompt04-reservoir-bolt.png), and [`prompt04-reservoir-recovery.png`](../prompt04-reservoir-recovery.png).
-- Final transition captures: [`prompt04-gallery-rest-final.png`](../prompt04-gallery-rest-final.png), [`prompt04-gallery-lunge-final.png`](../prompt04-gallery-lunge-final.png), and [`prompt04-reservoir-bolt-final.png`](../prompt04-reservoir-bolt-final.png).
+- Walker rest/wind-up/contact/recovery captures: [`prompt04-gallery-rest.png`](./evidence/prompt-04/prompt04-gallery-rest.png), [`prompt04-gallery-windup-verified.png`](./evidence/prompt-04/prompt04-gallery-windup-verified.png), [`prompt04-gallery-contact.png`](./evidence/prompt-04/prompt04-gallery-contact.png), and [`prompt04-gallery-recovery.png`](./evidence/prompt-04/prompt04-gallery-recovery.png).
+- Sentinel rest/wind-up/bolt/recovery captures: [`prompt04-reservoir-rest.png`](./evidence/prompt-04/prompt04-reservoir-rest.png), [`prompt04-reservoir-windup.png`](./evidence/prompt-04/prompt04-reservoir-windup.png), [`prompt04-reservoir-bolt.png`](./evidence/prompt-04/prompt04-reservoir-bolt.png), and [`prompt04-reservoir-recovery.png`](./evidence/prompt-04/prompt04-reservoir-recovery.png).
+- Final transition captures: [`prompt04-gallery-rest-final.png`](./evidence/prompt-04/prompt04-gallery-rest-final.png), [`prompt04-gallery-lunge-final.png`](./evidence/prompt-04/prompt04-gallery-lunge-final.png), and [`prompt04-reservoir-bolt-final.png`](./evidence/prompt-04/prompt04-reservoir-bolt-final.png).
 - Live browser verification showed the Prompt 04 HUD, distinct Walker and Sentinel silhouettes, room transitions, visible Sentinel bolt, and cleanup/repopulation on room changes. The status telemetry advanced through `WIND-UP → LUNGE/BOLT → RECOVERY → REST` for both enemies. JavaScript syntax checks passed, workspace diagnostics found no errors, and no browser page errors or failed requests were observed during the verification run.
 
 Prompt 05 was intentionally not started.
+
+### Prompt 04 correction pass
+
+- Lowered the Sentinel bolt to a jumpable lane and tightened vertical collision bounds so a normal jump can clear it. Dash now has a separate 420 ms invulnerability grace window that protects against both Sentinel bolts and Walker contact.
+- Changed Walker recovery feedback to `COUNTER NOW` and corrected the hit response to push the Pilgrim away from the Walker instead of toward it.
+- Added a real Sunken Seal outcome: breaking the final seal opens an animated cyan/gold gate, walking into it produces `VANTA DEPTH COMPLETE // MEMORY RESTORED`, and the player is held at the completed passage rather than sliding offscreen.
+- Browser verification passed: jump evasion retained `VITALITY 3/3`; a timed dash through the Sentinel bolt retained `VITALITY 3/3`; the final seal displayed `PASSAGE REVEALED // ENTER THE SUNKEN GATE` and entering the gate displayed `VANTA DEPTH COMPLETE // MEMORY RESTORED`.
+- Completion capture: [`prompt04-sunken-complete.png`](./evidence/prompt-04/prompt04-sunken-complete.png). Prompt 05 remains intentionally deferred.
+
+## Prompt 04 regression fixes and Prompt 05 — Light the Choir Gallery
+
+### Regression fixes
+
+- Added a distinct 650 ms `dashCooldown`; repeated `L` key events cannot renew the 420 ms dash invulnerability window. Browser telemetry showed the cooldown remaining active after five rapid presses while vitality stayed at `3/3`.
+- Scoped the completed-room position clamp to `depthComplete && roomIndex === 2`, restoring backtracking from the completed Sunken Seal into Black Reservoir.
+- Walker defeats now report `WALKER DEFEATED // ROOM CLEAR`; only seal destruction reports passage revelation.
+
+### Prompt 05 implemented
+
+- Rebuilt the Choir Gallery depth dressing in [`three-room.js`](../three-room.js) as reusable in-engine authored geometry: a large bronze bell with chipped lip, engraved bands, forked missing clapper and cold crack-light; paired timber/brass supports; a high future balcony; eastbound brass conduits; recessed ribs; a collapsed loft; a low-contrast rose window; shadow mass; and foreground tracery.
+- The bell is intentionally unreachable in the current movement pass, while the existing low seal and Walker attack lane remain clear. The cold cyan crack-light and warm bronze edge keep the hero and active combat readable with the current bloom-free materials.
+- Updated [`index.html`](../index.html) to identify the Prompt 05 composition and its visual anchors.
+
+### Prompt 05 evidence and verification
+
+- Before/after comparison: [`prompt04-gallery-rest.png`](./evidence/prompt-04/prompt04-gallery-rest.png) and [`prompt05-gallery-after.png`](./evidence/prompt-05/prompt05-gallery-after.png).
+- Desktop captures: [`prompt05-gallery-1280.png`](./evidence/prompt-05/prompt05-gallery-1280.png) and [`prompt05-gallery-1920.png`](./evidence/prompt-05/prompt05-gallery-1920.png).
+- Readability checks: [`prompt05-gallery-grayscale.png`](./evidence/prompt-05/prompt05-gallery-grayscale.png) and [`prompt05-gallery-thumbnail.png`](./evidence/prompt-05/prompt05-gallery-thumbnail.png).
+- Browser verification held the Choir Gallery for five seconds with no page errors or failed requests. Regression tests covered rapid dash presses, jump/dash Sentinel evasion, final-room completion and post-completion backtracking.
+- The art is an authored in-engine geometry pass rather than a final textured production environment; UV-painted masks and physically authored texture atlases remain future work.
+
+## Prompt 05 correction and Prompt 06 — A journey that rewards returning
+
+### Prompt 05 artistic correction
+
+- Reoriented the bell's bronze bands and lip into horizontal engraved rings, enlarged the bell relative to the Pilgrim, strengthened bronze/timber/stone material separation, and moved the cold crack light onto the camera-facing shell surface.
+- Removed Prompt 05 development copy from the normal room HUD. It now lives in an optional backquote-toggled debug panel; the player-facing HUD shows only the current room. The bell correction capture is [`prompt05-bell-corrected.png`](./evidence/prompt-05/prompt05-bell-corrected.png).
+
+### Prompt 06 implemented
+
+- Added persistent Depth Lab run state in [`three-room.js`](../three-room.js): visited rooms, broken seals, Echo Step, bell discovery/ringing, lift/shortcut state, memory reward and final completion. Death and room rebuilds preserve earned progress; [`__prompt06ResetRun`](../three-room.js) provides a deliberate fresh run reset for verification.
+- Black Reservoir now contains an accessible forked clapper relic. Collecting it grants Echo Step. A fresh second Space press in the air performs one additional jump; landing resets the air-jump allowance.
+- Choir Gallery now has a walkable high balcony at approximately `y = 1.78`. With Echo Step, landing there while grounded rings the bell, warms its crack, records the memory and opens the east grille/return shortcut state without taking control away from the player.
+- Cleared seals now report `PASSAGE OPEN` on re-entry instead of asking the player to break them again. The existing low seal, attack lane and room transitions remain intact.
+- Added a compact Depth Lab map on `M`, driven by the same room/progression state: current room, Echo Step/bell state and seal states. Unknown progress remains summarized rather than exposing future content.
+
+### Prompt 06 verification
+
+- Browser run collected Echo Step in Black Reservoir, backtracked to Choir Gallery, executed the second jump and landed on the high balcony; telemetry reported `echoStep: true`, `bellRung: true`, `visitedRooms: [true, true, false]` and zero controller/visual drift.
+- The map opened in-browser and displayed `CHOIR GALLERY`, `ECHO STEP / BELL RUNG`, and the live seal state. The bell-rung capture is [`prompt06-bell-rung.png`](./evidence/prompt-06/prompt06-bell-rung.png); the map capture is [`prompt06-map-bell-rung.png`](./evidence/prompt-06/prompt06-map-bell-rung.png).
+- Syntax checks passed for [`three-room.js`](../three-room.js) and [`game.js`](../game.js). Browser setup and a five-second Gallery hold reported no page errors or failed requests.
+- Still provisional: the balcony collision is authored as a focused Depth Lab platform proof, and final production textures/UV masks remain future art work.
+
+## Prompt 06 correction pass
+
+- Final-room access is now gated by `labProgress.bellRung`. A Reservoir player with a broken local seal but a silent bell receives `EAST LIFT SEALED // RING THE BELL IN CHOIR GALLERY` and cannot enter the Sunken Seal.
+- The bell unlocks a visible animated lift shaft in Choir Gallery; crossing its east route transfers directly to the Sunken Seal and reports `BELL LIFT // RISING TO THE SUNKEN SEAL`.
+- Echo Step is no longer present on first Reservoir entry. Breaking the Reservoir seal exposes the forked clapper; only then can the relic be collected.
+- The Depth Lab map now maps its marker to the active room, refreshes seal/relic/bell state immediately, and sits below the Close Lab control so it does not obscure it.
+- Bell ringing now adds three expanding gold shockwaves, a warm room-light pulse, bell swing and a persistent illuminated crack. The bell was raised to keep its lower edge clear of the Pilgrim's helmet on the balcony.
+
+### Correction verification
+
+- Browser smoke test confirmed first Reservoir entry reports `echoStep: false`, the current map marker moves to node `2`, seal state refreshes from the same run state, and the map remains below Close Lab at 480×270 with zero page errors or failed requests. Captures: [`prompt06-gated-map.png`](./evidence/prompt-06/prompt06-gated-map.png) and [`prompt06-map-480.png`](./evidence/prompt-06/prompt06-map-480.png).
+- Syntax checks passed for [`three-room.js`](../three-room.js) and [`game.js`](../game.js); workspace diagnostics remain clear. Prompt 07 was not started.

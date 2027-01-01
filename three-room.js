@@ -33,6 +33,8 @@ let recoveryTimer = 0;
 let attackTrail;
 let bladeSample = null;
 const impactBursts = [];
+const bellWaves = [];
+let bellWarmPulse = 0;
 let animationState = 'idle';
 let enemy;
 const enemies = [];
@@ -41,13 +43,18 @@ let roomIndex = 0;
 let roomDecor;
 let roomSeal;
 let passageGate;
+let eastGrille;
+let liftShaft;
+let echoClapper;
+let bellAssembly;
 let roomLabel;
 let roomLight;
 const roomSealBroken = [false, false, false];
 let depthComplete = false;
+const labProgress = {visited: [true, false, false], echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false};
 let simCore;
 const keys = new Set();
-const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, face: 1, dash: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, hp: 3, jumpPhase: 'idle'};
+const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, hp: 3, jumpPhase: 'idle'};
 const clock = new THREE.Clock();
 const FIXED_DT = 1 / 120;
 let simAccumulator = 0;
@@ -312,6 +319,76 @@ function makePassageGate(open = false) {
   return gate;
 }
 
+function makeLiftShaft(open = false) {
+  const lift = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.82, .08, 8, 28), material(palette.gold, palette.gold, .8));
+  const beam = box(lift, [.08, 3.4, .08], [0, 0, .1], material(palette.cyan, palette.cyan, 1.3));
+  ring.rotation.y = Math.PI / 2;
+  lift.add(ring, beam);
+  lift.position.set(7.25, 2.3, .05);
+  lift.visible = open;
+  lift.userData.ring = ring;
+  return lift;
+}
+
+function makeEchoClapper() {
+  const relic = new THREE.Group();
+  const fork = box(relic, [.12, .8, .12], [0, 0, 0], material(0xb98445, palette.gold, .5));
+  const tineL = box(relic, [.08, .34, .08], [-.18, -.35, 0], material(0xffd36e, palette.gold, .8)); tineL.rotation.z = -.3;
+  const tineR = box(relic, [.08, .34, .08], [.18, -.35, 0], material(0xffd36e, palette.gold, .8)); tineR.rotation.z = .3;
+  relic.add(fork, tineL, tineR);
+  relic.position.set(3.55, .62, .1);
+  relic.userData.spin = 0;
+  return relic;
+}
+
+function ringBellVisual() {
+  if (!bellAssembly) return;
+  bellWarmPulse = 1.8;
+  bellAssembly.rotation.z = .08;
+  const origin = new THREE.Vector3();
+  bellAssembly.getWorldPosition(origin);
+  for (let i = 0; i < 3; i++) {
+    const wave = new THREE.Mesh(new THREE.TorusGeometry(.45 + i * .18, .035, 6, 32), new THREE.MeshBasicMaterial({color: palette.gold, transparent: true, opacity: .9, blending: THREE.AdditiveBlending}));
+    wave.position.copy(origin); wave.position.z += .45; wave.rotation.x = Math.PI / 2;
+    scene.add(wave); bellWaves.push({mesh: wave, life: 1 + i * .12, delay: i * .12});
+  }
+}
+
+function updateBellVisual(dt) {
+  if (bellWarmPulse > 0) {
+    bellWarmPulse = Math.max(0, bellWarmPulse - dt);
+    if (bellAssembly) bellAssembly.rotation.z = THREE.MathUtils.damp(bellAssembly.rotation.z, 0, 7, dt);
+    roomLight.intensity = 12 + bellWarmPulse * 8;
+  }
+  for (let i = bellWaves.length - 1; i >= 0; i--) {
+    const wave = bellWaves[i];
+    wave.delay -= dt;
+    if (wave.delay > 0) continue;
+    wave.life -= dt;
+    const progress = 1 - Math.max(0, wave.life);
+    wave.mesh.scale.setScalar(1 + progress * 2.8);
+    wave.mesh.material.opacity = Math.max(0, wave.life);
+    if (wave.life <= 0) { scene.remove(wave.mesh); bellWaves.splice(i, 1); }
+  }
+}
+
+function updateDepthMap() {
+  const map = document.querySelector('#depth-map');
+  if (!map) return;
+  map.querySelector('[data-map-room]')?.replaceChildren(document.createTextNode(roomLabel));
+  map.querySelector('[data-map-progress]')?.replaceChildren(document.createTextNode(`${labProgress.echoStep ? 'ECHO STEP' : 'UNKNOWN RELIC'} / ${labProgress.bellRung ? 'BELL RUNG' : 'BELL SILENT'}`));
+  map.querySelector('[data-map-seals]')?.replaceChildren(document.createTextNode(roomSealBroken.map((broken, index) => `${index + 1}:${broken ? 'OPEN' : 'SEALED'}`).join('  ')));
+  map.querySelectorAll('[data-map-node]').forEach(node => {
+    const index = Number(node.dataset.mapNode);
+    const labRoom = index === 0 ? null : index - 1;
+    const visited = index === 0 || Boolean(labProgress.visited[labRoom]);
+    node.classList.toggle('current', labRoom === roomIndex);
+    node.classList.toggle('visited', visited);
+    node.classList.toggle('unknown', !visited);
+  });
+}
+
 function clearRoomEnemies() {
   enemies.splice(0).forEach(foe => scene.remove(foe));
   projectiles.splice(0).forEach(shot => scene.remove(shot.mesh));
@@ -328,10 +405,77 @@ function spawnRoomEnemies(index) {
   }
 }
 
+function addChoirGallerySet(parent) {
+  const bronze = material(0x5b3926, 0x241208, .16);
+  const bronzeEdge = material(0xd09a52, palette.gold, .34);
+  const timber = material(0x33231f, 0x160d12, .05);
+  const limestone = material(0x263b45, 0x10252e, .08);
+  const coldBeam = new THREE.MeshBasicMaterial({color: palette.cyan, transparent: true, opacity: .18, blending: THREE.AdditiveBlending});
+
+  const bell = new THREE.Group();
+  bell.position.set(3.25, 6.3, -1.05);
+  bell.scale.setScalar(1.28);
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.58, 1.45, 16, 2, true), bronze);
+  shell.scale.z = .78;
+  bell.add(shell);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(1.48, .13, 8, 28), bronzeEdge);
+  lip.position.y = -.72; lip.scale.z = .78; lip.rotation.x = Math.PI / 2; bell.add(lip);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(1.19, .055, 6, 24), bronzeEdge);
+  band.position.y = .38; band.scale.z = .78; band.rotation.x = Math.PI / 2; bell.add(band);
+  const crown = box(bell, [.42, .28, .42], [0, .9, 0], bronzeEdge);
+  crown.rotation.z = Math.PI / 4;
+  const crack = box(bell, [.09, 1.18, .035], [.18, -.02, 1.22], coldBeam);
+  crack.rotation.z = -.24;
+  const crackBranch = box(bell, [.07, .5, .04], [-.05, -.05, 1.24], coldBeam);
+  crackBranch.rotation.z = .58;
+  const fork = new THREE.Group();
+  box(fork, [.09, .8, .09], [0, -.95, 0], bronzeEdge);
+  const forkL = box(fork, [.07, .42, .07], [-.16, -1.28, 0], bronzeEdge); forkL.rotation.z = -.35;
+  const forkR = box(fork, [.07, .42, .07], [.16, -1.28, 0], bronzeEdge); forkR.rotation.z = .35;
+  bell.add(fork); bell.userData.crack = crack; bell.userData.fork = fork; parent.add(bell);
+  parent.userData.bell = bell;
+
+  for (const [x, lean] of [[1.55, -.09], [4.95, .09]]) {
+    const support = box(parent, [.3, 4.7, .34], [x, 3.2, -.72], timber);
+    support.rotation.z = lean;
+    const brace = box(parent, [.18, 3.6, .2], [x + (lean < 0 ? .28 : -.28), 3.2, -.58], bronzeEdge);
+    brace.rotation.z = -lean * 1.2;
+  }
+  const balcony = box(parent, [3.2, .18, 1.1], [3.45, 1.78, -.35], limestone);
+  balcony.receiveShadow = true;
+  for (const x of [2.05, 3.45, 4.85]) box(parent, [.09, .55, .09], [x, 1.43, -.35], bronzeEdge);
+
+  const conduit = new THREE.Group();
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, 3.9, 8), bronzeEdge);
+  pipe.rotation.z = Math.PI / 2; pipe.position.set(6.2, 4.55, -.72); conduit.add(pipe);
+  const pipeGlow = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, 3.55, 6), new THREE.MeshBasicMaterial({color: palette.gold, transparent: true, opacity: .7}));
+  pipeGlow.rotation.z = Math.PI / 2; pipeGlow.position.set(6.2, 4.55, -.83); conduit.add(pipeGlow);
+  parent.add(conduit);
+
+  const rose = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.28, 12), new THREE.MeshBasicMaterial({color: 0x37677b, transparent: true, opacity: .18, side: THREE.DoubleSide}));
+  rose.position.set(-5.25, 5.05, -2.65); parent.add(rose);
+  for (const x of [-7.8, -5.25, -2.7]) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(2.1, .065, 6, 24, Math.PI), limestone);
+    rib.position.set(x, 3.1, -1.85); rib.rotation.z = Math.PI; parent.add(rib);
+  }
+  const loft = box(parent, [3.8, .22, .9], [-5.9, 2.15, -1.35], limestone);
+  loft.rotation.z = -.03;
+  const shadowMass = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.2), new THREE.MeshBasicMaterial({color: 0x02050b, transparent: true, opacity: .48, side: THREE.DoubleSide}));
+  shadowMass.position.set(-7.5, 2.4, -2.1); parent.add(shadowMass);
+  for (const x of [-9.2, 9.2]) {
+    const edge = new THREE.Mesh(new THREE.TorusGeometry(2.7, .11, 6, 24, Math.PI), limestone);
+    edge.position.set(x, 2.45, -.05); edge.rotation.z = x < 0 ? Math.PI / 2 : -Math.PI / 2; parent.add(edge);
+  }
+}
+
 function buildRoom(index) {
+  labProgress.visited[index] = true;
+  bellWaves.splice(0).forEach(wave => scene?.remove(wave.mesh));
+  bellWarmPulse = 0;
   if (hero?.userData?.asset) hero.userData.asset.position.x = 0;
   bladeSample = null;
   turnTimer = 0;
+  heroState.onBalcony = false;
   if (roomDecor) scene.remove(roomDecor);
   roomDecor = new THREE.Group();
   roomDecor.position.z = -.4;
@@ -347,6 +491,7 @@ function buildRoom(index) {
       const bell = new THREE.Mesh(new THREE.ConeGeometry(.22, .3, 10), material(palette.gold, palette.gold, .3));
       bell.position.set(x, 2.2, .2); roomDecor.add(bell);
     }
+    addChoirGallerySet(roomDecor);
     roomLabel = 'CHOIR GALLERY';
   } else if (index === 1) {
     for (let x = -8; x <= 8; x += 3) {
@@ -365,14 +510,35 @@ function buildRoom(index) {
     roomLabel = 'THE SUNKEN SEAL';
   }
   scene.add(roomDecor);
+  bellAssembly = index === 0 ? roomDecor.userData.bell || null : null;
+  if (bellAssembly && labProgress.bellRung) {
+    bellAssembly.userData.rung = true;
+    bellAssembly.userData.crack.material = material(palette.gold, palette.gold, 1.2);
+  }
+  if (eastGrille) scene.remove(eastGrille);
+  eastGrille = null;
+  if (liftShaft) scene.remove(liftShaft);
+  liftShaft = null;
+  if (index === 0) {
+    eastGrille = new THREE.Group();
+    for (let i = 0; i < 5; i++) box(eastGrille, [.08, 2.1, .08], [7.9 + i * .25, 1.05, .15], material(0x2b4b55, 0x122a32, .18));
+    eastGrille.visible = !roomSealBroken[index];
+    scene.add(eastGrille);
+    liftShaft = makeLiftShaft(labProgress.liftOpen);
+    scene.add(liftShaft);
+  }
+  if (echoClapper) scene.remove(echoClapper);
+  echoClapper = null;
+  if (index === 1 && roomSealBroken[1] && !labProgress.echoStep) { echoClapper = makeEchoClapper(); scene.add(echoClapper); }
   if (roomSeal) scene.remove(roomSeal);
   roomSeal = makeRoomSeal(); roomSeal.visible = !roomSealBroken[index]; if (roomSealBroken[index]) roomSeal.userData.hp = 0; scene.add(roomSeal);
   if (passageGate) scene.remove(passageGate);
   passageGate = index === 2 ? makePassageGate(roomSealBroken[index]) : null;
   if (passageGate) scene.add(passageGate);
   if (scene) spawnRoomEnemies(index);
-  status.textContent = `${roomLabel} // A/D TRAVERSE // J BREAK SEALS`;
+  status.textContent = roomSealBroken[index] ? `${roomLabel} // PASSAGE OPEN // A/D TRAVERSE` : `${roomLabel} // A/D TRAVERSE // J BREAK SEALS`;
   const label = document.querySelector('.depth-hud strong'); if (label) label.textContent = roomLabel;
+  updateDepthMap();
 }
 
 function updateLabHealth() {
@@ -419,7 +585,7 @@ function strikeTrainingEnemy(previous, current) {
   const candidates = [...enemies, roomSeal].filter(candidate => {
     if (!candidate || !candidate.visible || candidate.userData.hp <= 0 || attackHitTargets.has(candidate)) return false;
     const dx = candidate.position.x - hero.position.x;
-    const targetY = candidate.position.y + 1.2;
+    const targetY = candidate.userData.kind === 'seal' ? candidate.position.y - .7 : candidate.position.y + 1.2;
     return simCore.canHit(dx, heroState.face, 2.9) && candidate.position.x >= minX && candidate.position.x <= maxX && targetY >= minY && targetY <= maxY;
   });
   const target = candidates.sort((a, b) => Math.abs(a.position.x - hero.position.x) - Math.abs(b.position.x - hero.position.x))[0];
@@ -438,15 +604,23 @@ function strikeTrainingEnemy(previous, current) {
   const label = target.userData.kind === 'seal' ? 'ECHO SEAL' : target.userData.type.toUpperCase();
   if (target.userData.kind === 'seal' && target.userData.hp <= 0) {
     roomSealBroken[roomIndex] = true;
+    if (eastGrille) eastGrille.visible = false;
+    if (roomIndex === 1 && !labProgress.echoStep && !echoClapper) {
+      echoClapper = makeEchoClapper();
+      scene.add(echoClapper);
+    }
     if (roomIndex === 2) {
       if (passageGate) passageGate.visible = true;
       status.textContent = 'PASSAGE REVEALED // ENTER THE SUNKEN GATE';
     }
+    updateDepthMap();
   }
   emitImpactBurst(target.position, target.userData.kind === 'seal' ? palette.gold : palette.cyan);
   heroState.x = THREE.MathUtils.clamp(heroState.x - heroState.face * .08, -8.8, 8.8);
   if (target.userData.hp) status.textContent = `${label} HIT // ${target.userData.hp} VITALITY REMAINING`;
-  else if (target.userData.kind !== 'seal' || roomIndex !== 2) status.textContent = `${label} BROKEN // PASSAGE REVEALED`;
+  else if (target.userData.kind !== 'seal') status.textContent = `${label} DEFEATED // ROOM CLEAR`;
+  else if (roomIndex === 1) status.textContent = 'ECHO SEAL BROKEN // CLAPPER EXPOSED';
+  else if (roomIndex !== 2) status.textContent = `${label} BROKEN // PASSAGE REVEALED`;
   return true;
 }
 
@@ -459,6 +633,8 @@ function respawnLabHero(reason) {
   heroState.grounded = true;
   heroState.attack = 0;
   heroState.attackCooldown = 0;
+  heroState.dashInvuln = 0;
+  heroState.dashCooldown = 0;
   attackHitTargets.clear();
   attackElapsed = 0;
   attackTrail.visible = false;
@@ -491,7 +667,7 @@ function updateEnemyAI(dt, elapsed) {
         foe.position.x += foe.userData.attackDirection * 3.8 * dt;
         foe.userData.stateTime -= dt;
         parts.crook.rotation.z = -.2 + foe.userData.attackDirection * .25;
-        if (Math.abs(dx) < 1.25 && heroState.hitCooldown <= 0 && heroState.y < .55) {
+        if (Math.abs(dx) < 1.25 && heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0 && heroState.y < .55) {
           heroState.x = THREE.MathUtils.clamp(heroState.x + Math.sign(dx) * .22, -8.8, 8.8); heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; heroState.hitCooldown = .7; updateLabHealth(); status.textContent = `WALKER CROOK HIT // VITALITY ${heroState.hp}/3`;
         }
         if (foe.userData.stateTime <= 0) { foe.userData.state = 'recovery'; foe.userData.stateTime = .55; status.textContent = 'WALKER RECOVERY // COUNTER NOW'; }
@@ -533,7 +709,7 @@ function updateEnemyAI(dt, elapsed) {
   }
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const shot = projectiles[i]; shot.life -= dt; shot.mesh.position.x += shot.vx * dt;
-    if (Math.abs(shot.mesh.position.x - hero.position.x) < .35 && Math.abs(shot.mesh.position.y - (hero.position.y + 1.3)) < .72) { if (heroState.dash <= 0 && heroState.hitCooldown <= 0) { heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; updateLabHealth(); status.textContent = `ECHO BOLT HIT // VITALITY ${heroState.hp}/3`; } heroState.hitCooldown = .7; shot.life = 0; }
+    if (Math.abs(shot.mesh.position.x - hero.position.x) < .35 && Math.abs(shot.mesh.position.y - (hero.position.y + 1.3)) < .72) { if (heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0) { heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; updateLabHealth(); status.textContent = `ECHO BOLT HIT // VITALITY ${heroState.hp}/3`; } heroState.hitCooldown = .7; shot.life = 0; }
     if (shot.life <= 0) { scene.remove(shot.mesh); projectiles.splice(i, 1); }
   }
 }
@@ -642,6 +818,17 @@ async function setup() {
     buildRoom(roomIndex);
     return true;
   };
+  window.__prompt06ResetRun = () => {
+    roomSealBroken.fill(false);
+    labProgress.visited.fill(false); labProgress.visited[0] = true;
+    Object.assign(labProgress, {echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false});
+    depthComplete = false;
+    roomIndex = 0; heroState.x = -1.2; heroState.y = 0; heroState.grounded = true; heroState.onBalcony = false; heroState.jumpsUsed = 0;
+    document.querySelector('#depth-map')?.classList.add('hidden');
+    buildRoom(0); status.textContent = 'NEW DESCENT // THE BELL IS SILENT';
+    updateDepthMap();
+    return true;
+  };
   window.__prompt03TestStationaryEnemy = (distance = 2.2, direction = 1) => {
     const target = enemies.find(foe => foe.userData.type === 'walker');
     if (!target) return false;
@@ -657,10 +844,16 @@ async function setup() {
   window.addEventListener('keydown', event => {
     if (root.classList.contains('hidden')) return;
     const key = event.key.toLowerCase();
-    if ([' ', 'arrowleft', 'arrowright', 'a', 'd', 'j', 'l', 'shift'].includes(key)) event.preventDefault();
+    if ([' ', 'arrowleft', 'arrowright', 'a', 'd', 'j', 'l', 'shift', 'm', '`'].includes(key)) event.preventDefault();
+    if (event.repeat && [' ', 'j', 'l', 'shift', 'm'].includes(key)) return;
+    if (key === 'm') { const map = document.querySelector('#depth-map'); if (map) { map.classList.toggle('hidden'); updateDepthMap(); } return; }
+    if (key === '`') { document.querySelector('#depth-debug')?.classList.toggle('hidden'); return; }
     if (key === 'j' && heroState.attackCooldown <= 0 && hurtTimer <= 0) { heroState.attack = .42; attackElapsed = 0; attackMissReported = false; attackHitTargets.clear(); bladeSample = bladeWorldEndpoints(); heroState.attackCooldown = .55; attackPulse = .55; }
-    if ((key === ' ' || key === 'w' || key === 'arrowup') && heroState.grounded) { heroState.vy = 6.4; heroState.grounded = false; heroState.jumpPhase = 'Takeoff'; jumpPulse = 1; }
-    if ((key === 'l' || key === 'shift') && heroState.dash <= 0) heroState.dash = .18;
+    if (key === ' ' || key === 'w' || key === 'arrowup') {
+      if (heroState.grounded) { heroState.vy = 6.4; heroState.grounded = false; heroState.onBalcony = false; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Takeoff'; jumpPulse = 1; }
+      else if (labProgress.echoStep && heroState.jumpsUsed < 1) { heroState.vy = 6.4; heroState.jumpsUsed = 1; heroState.jumpPhase = 'Takeoff'; status.textContent = 'ECHO STEP // SECOND JUMP'; }
+    }
+    if ((key === 'l' || key === 'shift') && heroState.dash <= 0 && heroState.dashCooldown <= 0) { heroState.dash = .18; heroState.dashInvuln = .42; heroState.dashCooldown = .65; }
     keys.add(key);
   });
   window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
@@ -685,23 +878,45 @@ async function setup() {
     heroState.x = THREE.MathUtils.clamp(heroState.x, -8.8, 8.8);
     if (heroState.x > 8.7 && roomIndex < 2) {
       if (!roomSealBroken[roomIndex]) { heroState.x = 8.62; status.textContent = `${roomLabel} SEAL SEALED // BREAK IT TO PROCEED`; }
-      else { roomIndex += 1; heroState.x = -8.3; buildRoom(roomIndex); }
+      else if (roomIndex === 1 && !labProgress.bellRung) { heroState.x = 8.62; status.textContent = 'EAST LIFT SEALED // RING THE BELL IN CHOIR GALLERY'; }
+      else {
+        const liftShortcut = roomIndex === 0 && labProgress.liftOpen;
+        roomIndex = liftShortcut ? 2 : roomIndex + 1;
+        heroState.x = -8.3;
+        buildRoom(roomIndex);
+        status.textContent = liftShortcut ? 'BELL LIFT // RISING TO THE SUNKEN SEAL' : `${roomLabel} // DESCENT CONTINUES`;
+      }
     }
     if (roomIndex === 2 && roomSealBroken[2] && passageGate?.visible && heroState.x > 8.7 && !depthComplete) {
       depthComplete = true;
       heroState.x = 8.2;
       status.textContent = 'VANTA DEPTH COMPLETE // MEMORY RESTORED';
     }
-    if (depthComplete) heroState.x = Math.min(heroState.x, 8.2);
+    if (depthComplete && roomIndex === 2) heroState.x = Math.min(heroState.x, 8.2);
     if (heroState.x < -8.7 && roomIndex > 0) { roomIndex -= 1; heroState.x = 8.3; buildRoom(roomIndex); }
     heroState.dash = Math.max(0, heroState.dash - dt);
+    heroState.dashInvuln = Math.max(0, heroState.dashInvuln - dt);
+    heroState.dashCooldown = Math.max(0, heroState.dashCooldown - dt);
     heroState.attack = Math.max(0, heroState.attack - dt);
     heroState.attackCooldown = Math.max(0, heroState.attackCooldown - dt);
     heroState.hitCooldown = Math.max(0, heroState.hitCooldown - dt);
+    if (heroState.grounded && heroState.onBalcony && (roomIndex !== 0 || heroState.x < 1.75 || heroState.x > 5.15)) { heroState.grounded = false; heroState.onBalcony = false; heroState.vy = -.1; }
     if (!heroState.grounded) {
+      const previousY = heroState.y;
       heroState.vy = simCore.stepVertical(heroState.vy, -16, dt);
       heroState.y += heroState.vy * dt;
-      if (heroState.y <= 0) { heroState.y = 0; heroState.vy = 0; heroState.grounded = true; heroState.jumpPhase = 'Landing'; landingPulse = .18; }
+      const balconyLanding = roomIndex === 0 && heroState.vy < 0 && previousY >= 1.78 && heroState.y <= 1.78 && heroState.x >= 1.75 && heroState.x <= 5.15;
+      if (balconyLanding) {
+        heroState.y = 1.78; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = true; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18;
+        if (labProgress.echoStep && !labProgress.bellRung) {
+          labProgress.bellRung = true; labProgress.liftOpen = true; labProgress.memory = true;
+          if (bellAssembly) { bellAssembly.userData.rung = true; bellAssembly.userData.crack.material = material(palette.gold, palette.gold, 1.2); }
+          if (liftShaft) liftShaft.visible = true;
+          ringBellVisual();
+          status.textContent = 'BELL RUNG // WARM LIGHT FLOWS EAST';
+          updateDepthMap();
+        }
+      } else if (heroState.y <= 0) { heroState.y = 0; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = false; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18; }
     }
     if (!heroState.grounded && heroState.jumpPhase === 'Takeoff' && heroState.vy < 5.2) heroState.jumpPhase = 'Ascent';
     if (!heroState.grounded && heroState.vy <= 2.2 && heroState.vy >= -2.2) heroState.jumpPhase = 'Apex';
@@ -710,6 +925,15 @@ async function setup() {
     hero.position.x = heroState.x;
     hero.position.y = heroState.y;
     hero.scale.set(1, 1, 1);
+    if (echoClapper && Math.abs(heroState.x - echoClapper.position.x) < .7 && heroState.y < 1.1) {
+      labProgress.echoStep = true;
+      labProgress.bellFound = true;
+      scene.remove(echoClapper);
+      echoClapper = null;
+      status.textContent = 'ECHO STEP ACQUIRED // RETURN TO THE SILENT BELL';
+      updateDepthMap();
+    }
+    if (echoClapper) { echoClapper.userData.spin += dt * 2; echoClapper.rotation.y = echoClapper.userData.spin; echoClapper.position.y = .62 + Math.sin(elapsed * 3) * .08; }
     hero.rotation.y = heroState.face > 0 ? .16 : -.16;
     if (hero.userData.asset) hero.userData.asset.scale.set(heroState.face > 0 ? .84 : -.84, .84, .84);
     if (pilgrimMixer) updatePilgrimClips(dt, axis);
@@ -759,9 +983,20 @@ async function setup() {
       weaponHandSeparation: gripPoint.distanceTo(bladePoint),
       roomIndex,
       vitality: heroState.hp,
+      dashCooldown: heroState.dashCooldown,
+      depthComplete,
+      echoStep: labProgress.echoStep,
+      bellRung: labProgress.bellRung,
+      visitedRooms: [...labProgress.visited],
       face: heroState.face,
       bladeBaseX: bladePoint.x,
       bladeTipX: bladeWorldEndpoints().tip.x,
+      bladeBaseY: bladePoint.y,
+      bladeTipY: bladeWorldEndpoints().tip.y,
+      sealX: roomSeal?.position.x ?? null,
+      sealY: roomSeal?.position.y ?? null,
+      sealHp: roomSeal?.userData.hp ?? null,
+      sealVisible: roomSeal?.visible ?? false,
       walkerHp: enemies.find(foe => foe.userData.type === 'walker')?.userData.hp ?? null,
       attackElapsed
     };
@@ -769,6 +1004,8 @@ async function setup() {
     if (heroState.hp <= 0) respawnLabHero('VANTA FALLEN');
     if (roomSeal?.visible) { roomSeal.rotation.y += dt * 1.2; roomSeal.position.y = 2.2 + Math.sin(elapsed * 2.4) * .16; roomSeal.userData.core.rotation.y -= dt * 2.1; roomSeal.userData.hit = Math.max(0, roomSeal.userData.hit - dt); roomSeal.scale.setScalar(roomSeal.userData.hit > 0 ? 1.15 : 1); }
     if (passageGate?.visible) { passageGate.userData.ring.rotation.z += dt * 1.4; passageGate.scale.setScalar(1 + Math.sin(elapsed * 3) * .04); }
+    if (liftShaft?.visible) { liftShaft.userData.ring.rotation.z += dt * 1.6; liftShaft.scale.setScalar(1 + Math.sin(elapsed * 4) * .035); }
+    updateBellVisual(dt);
     simulationTime += dt;
     simAccumulator -= dt;
     stepCount += 1;

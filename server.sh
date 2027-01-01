@@ -2,8 +2,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-PID_FILE="$ROOT_DIR/.echoes-vanta-server.pid"
-LOG_FILE="$ROOT_DIR/.echoes-vanta-server.log"
+RUNTIME_DIR="$ROOT_DIR/.runtime"
+PID_FILE="$RUNTIME_DIR/server.pid"
+LOG_FILE="$RUNTIME_DIR/server.log"
 PORT="${PORT:-4173}"
 HOST="${HOST:-127.0.0.1}"
 PYTHON="${PYTHON:-$ROOT_DIR/.venv/bin/python}"
@@ -27,6 +28,7 @@ start_server() {
     exit 1
   fi
 
+  mkdir -p "$RUNTIME_DIR"
   rm -f "$PID_FILE"
   nohup "$PYTHON" -m http.server "$PORT" --bind "$HOST" \
     >"$LOG_FILE" 2>&1 < /dev/null &
