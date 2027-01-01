@@ -32,6 +32,7 @@ let hurtTimer = 0;
 let recoveryTimer = 0;
 let attackTrail;
 let bladeSample = null;
+let attackCanDamage = false;
 const impactBursts = [];
 const bellWaves = [];
 let bellWarmPulse = 0;
@@ -57,6 +58,7 @@ let bellAssembly;
 let roomLabel;
 let roomLight;
 let depthMapOpen = false;
+let victoryOverlayOpen = false;
 const SAVE_KEY = 'echoes-vanta-save-v1';
 const LEGACY_ROOM_ALIASES = [8, 13, 20];
 const CAMPAIGN_ROOMS = [
@@ -148,6 +150,9 @@ const labProgress = {visited: Array.from({length: CAMPAIGN_ROOMS.length}, (_, in
 let simCore;
 const keys = new Set();
 const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'};
+function earnedMaxHp() {
+  return 3 + labProgress.collectedShards.filter(Boolean).length + labProgress.optionalRewards.filter(Boolean).length;
+}
 const clock = new THREE.Clock();
 const FIXED_DT = 1 / 120;
 let simAccumulator = 0;
@@ -173,22 +178,25 @@ function saveCampaign() {
     const previousProgress = previous?.progress || {};
     const mergeFlags = (current, saved) => Boolean(current || saved);
     const mergeArray = (current, saved) => current.map((value, index) => Boolean(value || saved?.[index]));
+    const mergedCollectedShards = mergeArray(labProgress.collectedShards, previousProgress.collectedShards);
+    const mergedOptionalRewards = mergeArray(labProgress.optionalRewards, previousProgress.optionalRewards);
+    const mergedShards = mergedCollectedShards.filter(Boolean).length;
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       roomIndex,
       hero: {
         x: heroState.x,
         y: heroState.y,
         hp: heroState.hp,
-        maxHp: Math.max(heroState.maxHp, Number(previous?.hero?.maxHp) || 3)
+        maxHp: Math.max(heroState.maxHp, 3 + mergedShards + mergedOptionalRewards.filter(Boolean).length, Number(previous?.hero?.maxHp) || 3)
       },
       roomSealBroken: roomSealBroken.map((broken, index) => Boolean(broken || previous?.roomSealBroken?.[index])),
       progress: {
         ...labProgress,
         visited: mergeArray(labProgress.visited, previousProgress.visited),
-        collectedShards: mergeArray(labProgress.collectedShards, previousProgress.collectedShards),
+        collectedShards: mergedCollectedShards,
         brokenWalls: mergeArray(labProgress.brokenWalls, previousProgress.brokenWalls),
-        optionalRewards: mergeArray(labProgress.optionalRewards, previousProgress.optionalRewards),
-        shards: Math.max(labProgress.shards, Number(previousProgress.shards) || 0),
+        optionalRewards: mergedOptionalRewards,
+        shards: mergedShards,
         echoStep: mergeFlags(labProgress.echoStep, previousProgress.echoStep),
         bellFound: mergeFlags(labProgress.bellFound, previousProgress.bellFound),
         bellRung: mergeFlags(labProgress.bellRung, previousProgress.bellRung),
@@ -236,12 +244,12 @@ function loadCampaign() {
     labProgress.optionalRewards.fill(false);
     saved.progress.optionalRewards?.slice(0, labProgress.optionalRewards.length).forEach((collected, index) => { labProgress.optionalRewards[index] = Boolean(collected); });
     Object.assign(labProgress, {
-      shards: Number(saved.progress.shards) || labProgress.collectedShards.filter(Boolean).length,
+      shards: labProgress.collectedShards.filter(Boolean).length,
       echoStep: Boolean(saved.progress.echoStep), bellFound: Boolean(saved.progress.bellFound),
       bellRung: Boolean(saved.progress.bellRung), liftOpen: Boolean(saved.progress.liftOpen),
       memory: Boolean(saved.progress.memory), bossDefeated: Boolean(saved.progress.bossDefeated)
     });
-    heroState.maxHp = Math.max(3 + labProgress.shards, Number(saved.hero?.maxHp) || 3);
+    heroState.maxHp = Math.max(earnedMaxHp(), Number(saved.hero?.maxHp) || 3);
     depthComplete = Boolean(saved.depthComplete);
     heroState.x = Number(saved.hero?.x) || -1.2;
     heroState.y = Number(saved.hero?.y) || 0;
@@ -510,7 +518,7 @@ function makeWarden() {
   const fill = box(bar, [2.12, .055, .045], [0, 0, -.03], material(palette.gold, palette.gold, .8));
   bar.position.set(0, 3.75, 0); group.add(bar); bar.visible = true;
   group.position.set(3.2, 0, .15);
-  group.userData = {type: 'warden', hp: 12, maxHp: 12, bar, fill, hit: 0, cooldown: .8, pattern: 0, patrol: 3.2, spawnId: 'warden-arena', state: 'rest', stateTime: 0, attackDirection: 1, visual: group, parts: {body, mantle, helm, visor, halo}, testStationary: false, boss: true};
+  group.userData = {type: 'warden', hp: 12, maxHp: 12, bar, fill, hit: 0, cooldown: .8, pattern: 0, counterWindow: 0, patrol: 3.2, spawnId: 'warden-arena', state: 'rest', stateTime: 0, attackDirection: 1, visual: group, parts: {body, mantle, helm, visor, halo}, testStationary: false, boss: true};
   return group;
 }
 
@@ -731,6 +739,7 @@ function resetCampaign() {
   labProgress.optionalRewards.fill(false);
   Object.assign(labProgress, {shards: 0, echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, bossDefeated: false});
   depthComplete = false;
+  victoryOverlayOpen = false;
   depthMapOpen = false;
   roomIndex = 0;
   Object.assign(heroState, {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'});
@@ -884,10 +893,16 @@ function buildRoom(index) {
   scene.fog.color.setHex(tint.background);
   addCampaignRoomSet(roomDecor, room);
   const design = ROOM_DESIGNS[index] || ROOM_DESIGNS[0];
-  roomGaps = (ROOM_GAPS[index] || []).map(gap => ({...gap, cleared: false}));
+  roomGaps = (ROOM_GAPS[index] || []).map(gap => ({
+    ...gap,
+    falling: false,
+    direction: 0,
+    crossed: heroState.x > gap.right
+  }));
   roomGaps.forEach(gap => {
-    gap.mesh = box(roomDecor, [gap.right - gap.left, .08, 1.8], [(gap.left + gap.right) / 2, -.16, .42], material(0x070b18, tint.light, .18));
-    const rim = box(roomDecor, [gap.right - gap.left + .08, .035, .08], [(gap.left + gap.right) / 2, -.1, -.05], material(tint.light, tint.light, .55));
+    gap.mesh = box(roomDecor, [gap.right - gap.left, .12, 1.8], [(gap.left + gap.right) / 2, -.16, .42], material(0x02050e, tint.light, .3));
+    box(roomDecor, [Math.max(.12, gap.right - gap.left - .16), .035, .78], [(gap.left + gap.right) / 2, -.08, .42], material(0x0a2635, tint.light, 1.05));
+    const rim = box(roomDecor, [gap.right - gap.left + .14, .07, .11], [(gap.left + gap.right) / 2, -.04, -.05], material(tint.light, tint.light, .85));
     rim.userData.gap = gap;
   });
   const collapsePlatforms = design.collapse || [];
@@ -1014,6 +1029,7 @@ function strikeTrainingEnemy(previous, current) {
   const maxY = Math.max(previous.base.y, previous.tip.y, current.base.y, current.tip.y) + .45;
   const candidates = [...enemies, roomSeal, ...roomBreakables].filter(candidate => {
     if (!candidate || !candidate.visible || candidate.userData.hp <= 0 || attackHitTargets.has(candidate)) return false;
+    if (candidate.userData.boss && candidate.userData.counterWindow <= 0) return false;
     const dx = candidate.position.x - hero.position.x;
     const targetY = candidate.userData.kind === 'seal' ? candidate.position.y - .7 : candidate.userData.kind === 'wall' ? candidate.position.y + .95 : candidate.position.y + 1.2;
     return simCore.canHit(dx, heroState.face, 2.9) && candidate.position.x >= minX && candidate.position.x <= maxX && targetY >= minY && targetY <= maxY;
@@ -1095,6 +1111,7 @@ function respawnLabHero(reason) {
     warden.userData.hp = warden.userData.maxHp;
     warden.userData.cooldown = .8;
     warden.userData.pattern = 0;
+    warden.userData.counterWindow = 0;
     warden.userData.stateTime = 0;
     warden.position.set(3.2, 0, .15);
     warden.visible = true;
@@ -1102,7 +1119,7 @@ function respawnLabHero(reason) {
     projectiles.splice(0).forEach(shot => scene.remove(shot.mesh));
   }
   heroState.hp = heroState.maxHp;
-  heroState.x = -4.8;
+  heroState.x = roomIndex === 0 ? -1.2 : -7.8;
   heroState.y = 0;
   heroState.vx = 0;
   heroState.vy = 0;
@@ -1113,12 +1130,18 @@ function respawnLabHero(reason) {
   heroState.dashCooldown = 0;
   attackHitTargets.clear();
   attackElapsed = 0;
+  attackCanDamage = false;
   attackTrail.visible = false;
   hurtTimer = .18;
   recoveryTimer = .24;
   if (hero?.userData?.asset) hero.userData.asset.position.x = 0;
   bladeSample = null;
   turnTimer = 0;
+  roomGaps.forEach(gap => {
+    gap.falling = false;
+    gap.direction = 0;
+    gap.crossed = heroState.x > gap.right;
+  });
   projectiles.splice(0).forEach(shot => scene.remove(shot.mesh));
   updateLabHealth();
   status.textContent = `${reason} // RESPAWNED AT ROOM ANCHOR`;
@@ -1129,11 +1152,13 @@ function updateEnemyAI(dt, elapsed) {
   for (const foe of enemies) {
     if (!foe.visible || foe.userData.hp <= 0) continue;
     foe.userData.cooldown = Math.max(0, foe.userData.cooldown - dt);
+    foe.userData.counterWindow = Math.max(0, (foe.userData.counterWindow || 0) - dt);
     const dx = hero.position.x - foe.position.x;
     if (foe.userData.type === 'warden') {
       const parts = foe.userData.parts;
       const phase = foe.userData.hp <= 4 ? 3 : foe.userData.hp <= 8 ? 2 : 1;
       parts.halo.rotation.z += dt * (1.2 + phase * .35);
+      parts.halo.scale.setScalar(foe.userData.counterWindow > 0 ? 1.16 : 1);
       parts.mantle.rotation.y = Math.sin(elapsed * 2.2) * .08;
       if (Math.abs(dx) > 2.1) foe.position.x += Math.sign(dx) * (1.3 + phase * .25) * dt;
       foe.position.x = THREE.MathUtils.clamp(foe.position.x, -5.4, 5.4);
@@ -1160,7 +1185,9 @@ function updateEnemyAI(dt, elapsed) {
           }
           status.textContent = 'TIDE RAIN // MOVE TO A SAFE LANE';
         }
-        foe.userData.cooldown = Math.max(.65, 1.35 - phase * .18);
+        foe.userData.counterWindow = .42;
+        status.textContent = 'WARDEN EXPOSED // COUNTER NOW';
+        foe.userData.cooldown = Math.max(1.05, 1.55 - phase * .16);
       }
       if (Math.abs(dx) < 1.1 && Math.abs(heroState.y) < .8 && heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0) {
         heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; heroState.hitCooldown = .75;
@@ -1374,9 +1401,10 @@ async function setup() {
     const key = event.key.toLowerCase();
     if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'm', 'e', '`'].includes(key)) event.preventDefault();
     if (event.repeat && [' ', 'j', 'l', 'shift', 'm'].includes(key)) return;
+    if (victoryOverlayOpen) return;
     if (key === 'm') { const map = document.querySelector('#depth-map'); if (map) { depthMapOpen = !depthMapOpen; if (depthMapOpen) keys.clear(); map.classList.toggle('hidden', !depthMapOpen); updateDepthMap(); } return; }
     if (key === '`') { document.querySelector('#depth-debug')?.classList.toggle('hidden'); return; }
-    if (depthMapOpen) return;
+    if (depthMapOpen || victoryOverlayOpen) return;
     if (key === 'e' && roomIndex === 8 && labProgress.liftOpen && heroState.grounded && Math.abs(heroState.x - 7.25) < 1.35) {
       moveToRoom(20, -8.3, 'BELL LIFT // RISING TO THE SUNKEN SEAL');
       return;
@@ -1394,12 +1422,26 @@ async function setup() {
       moveToRoom(room.down, 8.3, 'VERTICAL RETURN');
       return;
     }
-    if (key === 'j' && heroState.attackCooldown <= 0 && hurtTimer <= 0) { heroState.attack = .42; attackElapsed = 0; attackMissReported = false; attackHitTargets.clear(); bladeSample = bladeWorldEndpoints(); heroState.attackCooldown = .55; attackPulse = .55; }
+    if (key === 'j' && heroState.attackCooldown <= 0 && hurtTimer <= 0 && heroState.dash <= 0 && heroState.dashInvuln <= 0) {
+      heroState.attack = .42;
+      attackElapsed = 0;
+      attackCanDamage = true;
+      attackMissReported = false;
+      attackHitTargets.clear();
+      bladeSample = bladeWorldEndpoints();
+      heroState.attackCooldown = .55;
+      attackPulse = .55;
+    }
     if (key === ' ' || key === 'w' || key === 'arrowup') {
       if (heroState.grounded) { heroState.vy = 6.4; heroState.grounded = false; heroState.onBalcony = false; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Takeoff'; jumpPulse = 1; }
       else if (labProgress.echoStep && heroState.jumpsUsed < 1) { heroState.vy = 6.4; heroState.jumpsUsed = 1; heroState.jumpPhase = 'Takeoff'; status.textContent = 'ECHO STEP // SECOND JUMP'; }
     }
-    if ((key === 'l' || key === 'shift') && heroState.dash <= 0 && heroState.dashCooldown <= 0) { heroState.dash = .18; heroState.dashInvuln = .42; heroState.dashCooldown = .65; }
+    if ((key === 'l' || key === 'shift') && heroState.dash <= 0 && heroState.dashCooldown <= 0) {
+      heroState.dash = .18;
+      heroState.dashInvuln = .24;
+      heroState.dashCooldown = 1.05;
+      attackCanDamage = false;
+    }
     keys.add(key);
   });
   window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
@@ -1410,7 +1452,7 @@ async function setup() {
     if (root.classList.contains('hidden')) { raf = 0; return; }
     raf = requestAnimationFrame(animateLoop);
     const frameDt = Math.min(clock.getDelta(), 1);
-    if (depthMapOpen) { renderer.render(scene, camera); return; }
+    if (depthMapOpen || victoryOverlayOpen) { renderer.render(scene, camera); return; }
     simAccumulator += frameDt;
     let stepCount = 0;
     while (simAccumulator >= FIXED_DT && stepCount < 240) {
@@ -1438,6 +1480,8 @@ async function setup() {
     }
     const baseGap = gapAt(heroState.x);
     if (heroState.grounded && heroState.y <= 0 && baseGap) {
+      baseGap.falling = true;
+      baseGap.direction = heroState.vx < 0 ? -1 : 1;
       heroState.grounded = false;
       heroState.onBalcony = false;
       heroState.platformY = 0;
@@ -1446,20 +1490,20 @@ async function setup() {
       status.textContent = `${baseGap.kind.toUpperCase()} // JUMP OR DASH`;
     }
     roomGaps.forEach(gap => {
-      if (!gap.cleared && heroState.y > .18 && heroState.x > gap.right) gap.cleared = true;
+      if (gap.falling && heroState.y > .18 && ((gap.direction > 0 && heroState.x > gap.right) || (gap.direction < 0 && heroState.x < gap.left))) {
+        gap.falling = false;
+        gap.crossed = true;
+      } else if (!gap.falling && heroState.y > .18 && heroState.x > gap.right) {
+        gap.crossed = true;
+      }
     });
-    const unclearedGap = roomGaps.find(gap => !gap.cleared && heroState.x > gap.right);
-    if (unclearedGap && heroState.grounded) {
-      heroState.x = unclearedGap.left - .18;
-      heroState.vx = 0;
-      status.textContent = `${unclearedGap.kind.toUpperCase()} // JUMP OR DASH TO CONTINUE`;
-    }
     if (heroState.x > 8.7) {
       if (activeRoom.right == null) {
         if (roomIndex === CAMPAIGN_ROOMS.length - 1 && labProgress.bossDefeated) {
           depthComplete = true;
           labProgress.memory = true;
           heroState.x = 8.2;
+          victoryOverlayOpen = true;
           document.querySelector('#depth-victory')?.classList.remove('hidden');
           status.textContent = 'VANTA DEPTH COMPLETE // MEMORY RESTORED';
           saveCampaign();
@@ -1513,7 +1557,8 @@ async function setup() {
           updateDepthMap();
         }
       } else if (heroState.y <= 0) {
-        if (gapAt(heroState.x)) {
+        const fallingGap = roomGaps.find(gap => gap.falling);
+        if (fallingGap || gapAt(heroState.x)) {
           if (heroState.y < -1.8) respawnLabHero('VANTA FALLEN');
         } else {
           heroState.y = 0; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = false; heroState.platformY = 0; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18;
@@ -1548,25 +1593,27 @@ async function setup() {
     }
     if (echoClapper) { echoClapper.userData.spin += dt * 2; echoClapper.rotation.y = echoClapper.userData.spin; echoClapper.position.y = .62 + Math.sin(elapsed * 3) * .08; }
     if (memoryShard && Math.hypot(heroState.x - memoryShard.position.x, heroState.y + 1 - memoryShard.position.y) < .9) {
+      const previousMaxHp = heroState.maxHp;
       labProgress.collectedShards[roomIndex] = true;
       labProgress.shards = labProgress.collectedShards.filter(Boolean).length;
-      heroState.maxHp = Math.max(heroState.maxHp, 3 + labProgress.shards);
+      heroState.maxHp = Math.max(heroState.maxHp, earnedMaxHp());
       heroState.hp = heroState.maxHp;
       scene.remove(memoryShard);
       memoryShard = null;
-      status.textContent = `MEMORY SHARD RECOVERED // VITALITY +1 // ${labProgress.shards}/3`;
+      status.textContent = `MEMORY SHARD RECOVERED // ${heroState.maxHp > previousMaxHp ? 'VITALITY +1' : 'VITALITY RETAINED'} // ${labProgress.shards}/3`;
       updateLabHealth();
       saveCampaign();
       updateDepthMap();
     }
     if (memoryShard) { memoryShard.rotation.y += dt * 2.2; memoryShard.userData.core.position.y = Math.sin(elapsed * 3) * .08; }
     if (optionalRelic && Math.hypot(heroState.x - optionalRelic.position.x, heroState.y + 1 - optionalRelic.position.y) < .9) {
+      const previousMaxHp = heroState.maxHp;
       labProgress.optionalRewards[roomIndex] = true;
-      heroState.maxHp += 1;
+      heroState.maxHp = Math.max(heroState.maxHp, earnedMaxHp());
       heroState.hp = heroState.maxHp;
       const reward = optionalRelic.userData.reward || 'hidden relic';
       scene.remove(optionalRelic); optionalRelic = null;
-      status.textContent = `${reward.toUpperCase()} RECOVERED // VITALITY +1`;
+      status.textContent = `${reward.toUpperCase()} RECOVERED // ${heroState.maxHp > previousMaxHp ? 'VITALITY +1' : 'VITALITY RETAINED'}`;
       updateLabHealth(); saveCampaign();
     }
     if (optionalRelic) { optionalRelic.rotation.y -= dt * 1.8; optionalRelic.userData.core.position.y = Math.cos(elapsed * 2.6) * .08; }
@@ -1594,10 +1641,11 @@ async function setup() {
       attackElapsed += dt;
       const currentBlade = bladeWorldEndpoints();
       if (!bladeSample) bladeSample = currentBlade;
-      if (attackElapsed >= .085 && attackElapsed <= .2) strikeTrainingEnemy(bladeSample, currentBlade);
+      if (attackCanDamage && attackElapsed >= .085 && attackElapsed <= .2) strikeTrainingEnemy(bladeSample, currentBlade);
       bladeSample = {base: currentBlade.base.clone(), tip: currentBlade.tip.clone()};
       if (attackElapsed > .2 && !attackMissReported && attackHitTargets.size === 0) { attackMissReported = true; status.textContent = 'STRIKE MISSED // CLEAN FOLLOW-THROUGH'; }
     }
+    if (heroState.attack <= 0) attackCanDamage = false;
     if (attackTrail) {
       if (heroState.attack > 0) {
         const endpoints = bladeWorldEndpoints();
@@ -1622,7 +1670,7 @@ async function setup() {
       heroY: heroState.y,
       grounded: heroState.grounded,
       maxHp: heroState.maxHp,
-      unclearedGaps: roomGaps.filter(gap => !gap.cleared).length,
+      unclearedGaps: roomGaps.filter(gap => !gap.crossed).length,
       vitality: heroState.hp,
       dashCooldown: heroState.dashCooldown,
       depthComplete,
@@ -1679,11 +1727,12 @@ export async function startCampaign({continueRun = false} = {}) {
   if (!restored) resetCampaign();
   else {
     buildRoom(roomIndex);
-    status.textContent = `${roomLabel} // CONTINUE DESCENT`;
+    status.textContent = depthComplete ? 'VANTA REMEMBERS YOU // THE DEPTHS REMAIN OPEN' : `${roomLabel} // CONTINUE DESCENT`;
     updateDepthMap();
   }
   root.classList.remove('hidden');
-  document.querySelector('#depth-victory')?.classList.toggle('hidden', !depthComplete);
+  victoryOverlayOpen = depthComplete && !continueRun;
+  document.querySelector('#depth-victory')?.classList.toggle('hidden', !victoryOverlayOpen);
   saveCampaign();
 }
 
@@ -1691,5 +1740,6 @@ export function closeDepthPrototype() {
   if (raf) cancelAnimationFrame(raf);
   raf = 0;
   depthMapOpen = false;
+  victoryOverlayOpen = false;
   document.querySelector('#depth-map')?.classList.add('hidden');
 }
