@@ -8,7 +8,7 @@ image=$registry/$PROJECT/eov/game
 export DOCKER_CONFIG
 DOCKER_CONFIG=$(mktemp -d)
 trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-gcloud auth configure-docker "$registry" --quiet
+gcloud auth print-access-token | docker login --username oauth2accesstoken --password-stdin "https://$registry"
 docker tag "eov:$revision" "$image:$revision"
 docker push "$image:$revision"
 digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$revision")

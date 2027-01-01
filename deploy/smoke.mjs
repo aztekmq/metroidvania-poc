@@ -13,8 +13,16 @@ try {
   page.on('request', request=>{
     if (new URL(request.url()).origin!==base.origin) errors.push('External dependency '+request.url());
   });
-  const response = await page.request.get(new URL('revision.txt',base).href);
-  assert.equal((await response.text()).trim(),revision,'wrong revision');
+  // A new tag can take a few seconds to become routable at the edge.
+  const endpoint = new URL('revision.txt',base).href;
+  let observed;
+  for (let attempt=0; attempt<12; attempt++) {
+    const response = await page.request.get(endpoint);
+    observed = (await response.text()).trim();
+    if (response.ok() && observed===revision) break;
+    await new Promise(resolve=>setTimeout(resolve,2000));
+  }
+  assert.equal(observed,revision,'wrong revision');
   for (const file of ['/tests/fixtures/regression-issues.json','/.git/config','/server.sh','/package.json']) {
     assert.equal((await page.request.get(new URL(file,base).href)).status(),404,file);
   }
