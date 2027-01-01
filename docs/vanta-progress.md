@@ -148,3 +148,21 @@ Prompt 05 was intentionally not started.
 
 - Browser smoke test confirmed first Reservoir entry reports `echoStep: false`, the current map marker moves to node `2`, seal state refreshes from the same run state, and the map remains below Close Lab at 480×270 with zero page errors or failed requests. Captures: [`prompt06-gated-map.png`](./evidence/prompt-06/prompt06-gated-map.png) and [`prompt06-map-480.png`](./evidence/prompt-06/prompt06-map-480.png).
 - Syntax checks passed for [`three-room.js`](../three-room.js) and [`game.js`](../game.js); workspace diagnostics remain clear. Prompt 07 was not started.
+
+## Prompt 07 — Make the world remember
+
+### Implemented
+
+- Finished Black Reservoir as a distinct consequence of the bell catastrophe: a half-submerged bronze turbine, bent aqueduct, ivory waterline, calm dark water, safe stone edge, ripples, drain steps and reflection layer now frame the playable plane. Breaking its seal lowers the water and exposes the clapper route.
+- Finished The Sunken Seal as a drowned tribunal: fractured circular roof arcs, indigo negative space, kneeling monumental figure, radial aged-gold ring, violet stone statues, restrained floor reflection, and visibly different lift/sluice entrances.
+- Split the post-bell route into intentional choices. Walking east from Choir Gallery returns to Black Reservoir. Pressing `E` while grounded at the visible lift shaft transfers directly to The Sunken Seal. The Reservoir east route remains bell-gated.
+- Paused the fixed-step simulation while the Depth Lab map is open. The map no longer allows movement, enemy attacks or progression underneath it.
+- Raised the Choir Gallery bell again to keep its lower rim clear of the Pilgrim's helmet and retained the bell shockwave/warm-light response.
+
+### Browser evidence
+
+- Gallery, Reservoir and Sunken Seal camera captures: [`prompt07-gallery.png`](./evidence/prompt-07/prompt07-gallery.png), [`prompt07-reservoir-flooded.png`](./evidence/prompt-07/prompt07-reservoir-flooded.png), and [`prompt07-sunken-seal.png`](./evidence/prompt-07/prompt07-sunken-seal.png).
+- Map pause verification held `controllerX` constant while ArrowRight was held for 900 ms with the map open. The run reported no page errors or failed requests.
+- The environment remains an authored in-engine geometry pass with reusable materials and animated low-cost lighting; production texture atlases and final sculpted meshes remain future polish work.
+
+Prompt 08 was not started.

@@ -49,6 +49,7 @@ let echoClapper;
 let bellAssembly;
 let roomLabel;
 let roomLight;
+let depthMapOpen = false;
 const roomSealBroken = [false, false, false];
 let depthComplete = false;
 const labProgress = {visited: [true, false, false], echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false};
@@ -413,7 +414,7 @@ function addChoirGallerySet(parent) {
   const coldBeam = new THREE.MeshBasicMaterial({color: palette.cyan, transparent: true, opacity: .18, blending: THREE.AdditiveBlending});
 
   const bell = new THREE.Group();
-  bell.position.set(3.25, 6.3, -1.05);
+  bell.position.set(3.25, 6.9, -1.05);
   bell.scale.setScalar(1.28);
   const shell = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.58, 1.45, 16, 2, true), bronze);
   shell.scale.z = .78;
@@ -468,6 +469,60 @@ function addChoirGallerySet(parent) {
   }
 }
 
+function addReservoirSet(parent, drained) {
+  const copper = material(0x3d5b57, 0x102c2b, .22);
+  const copperEdge = material(0x9e7a4b, palette.gold, .18);
+  const wetStone = material(0x203941, 0x0a2528, .12);
+  const ivory = material(0xd0d6b9, 0x4a4c33, .08);
+  const water = new THREE.Mesh(new THREE.BoxGeometry(22, .06, 5.8), new THREE.MeshStandardMaterial({color: 0x103b46, emissive: 0x07232b, emissiveIntensity: .6, roughness: .2, metalness: .1, transparent: true, opacity: .72}));
+  water.position.set(0, drained ? -.02 : .22, .4); parent.add(water);
+  const waterline = box(parent, [22, .06, .12], [0, drained ? .08 : .37, -.1], ivory);
+  const turbine = new THREE.Group(); turbine.position.set(-3.8, 3.05, -1.0);
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(1.55, .18, 8, 28), copperEdge); turbine.add(wheel);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, .35, 12), copper); hub.rotation.x = Math.PI / 2; turbine.add(hub);
+  for (let i = 0; i < 6; i++) { const spoke = box(turbine, [.16, 2.5, .14], [0, 0, 0], copper); spoke.rotation.z = i * Math.PI / 3; turbine.add(spoke); }
+  const floodShadow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.8), new THREE.MeshBasicMaterial({color: 0x020b10, transparent: true, opacity: .52, side: THREE.DoubleSide}));
+  floodShadow.position.set(-3.8, 2.7, -2.0); parent.add(floodShadow); parent.add(turbine);
+  const aqueduct = new THREE.Group();
+  box(aqueduct, [.34, 4.4, .34], [5.7, 3.0, -.5], copper);
+  const bend = box(aqueduct, [2.4, .34, .34], [6.75, 5.05, -.5], copper); bend.rotation.z = -.08;
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(.42, .1, 8, 20), copperEdge); mouth.position.set(7.9, 4.82, -.5); mouth.rotation.y = Math.PI / 2; aqueduct.add(mouth); parent.add(aqueduct);
+  const safeEdge = box(parent, [4.6, .22, 1.15], [1.0, .12, -.3], wetStone);
+  safeEdge.receiveShadow = true;
+  const ripples = [];
+  for (const x of [-5.8, -1.8, 2.7]) { const ripple = new THREE.Mesh(new THREE.TorusGeometry(.55, .025, 6, 24), new THREE.MeshBasicMaterial({color: palette.cyan, transparent: true, opacity: .22})); ripple.rotation.x = Math.PI / 2; ripple.position.set(x, drained ? .12 : .27, .1); parent.add(ripple); ripples.push(ripple); }
+  const drainSteps = new THREE.Group();
+  for (let i = 0; i < 3; i++) box(drainSteps, [1.1, .16, .8], [3.6 + i * .55, .16 + i * .16, .25], ivory);
+  parent.add(drainSteps);
+  parent.userData.reservoir = {water, waterline, turbine, ripples, drained};
+}
+
+function addSunkenSealSet(parent) {
+  const stone = material(0x493958, 0x1a1028, .12);
+  const stoneLight = material(0x75506d, 0x30183a, .16);
+  const gold = material(0xb48a50, palette.gold, .25);
+  const indigo = new THREE.Mesh(new THREE.PlaneGeometry(18, 8), new THREE.MeshBasicMaterial({color: 0x120f2c, transparent: true, opacity: .72, side: THREE.DoubleSide}));
+  indigo.position.set(0, 3.7, -2.5); parent.add(indigo);
+  const roof = new THREE.Group();
+  for (const [x, rot] of [[-4.3, .13], [0, 0], [4.3, -.13]]) { const arc = new THREE.Mesh(new THREE.TorusGeometry(3.1, .13, 8, 32, Math.PI * .7), stoneLight); arc.position.set(x, 6.35, -1.5); arc.rotation.z = Math.PI + rot; roof.add(arc); }
+  parent.add(roof);
+  const tribunal = new THREE.Group(); tribunal.position.set(-3.2, 0, -.8);
+  const knees = box(tribunal, [1.35, .55, .85], [0, .32, 0], stone); knees.rotation.z = -.12;
+  const torso = box(tribunal, [.95, 1.55, .75], [0, 1.2, 0], stoneLight); torso.rotation.z = -.24;
+  const head = new THREE.Mesh(new THREE.ConeGeometry(.48, .82, 6), stone); head.position.set(.1, 2.35, 0); head.rotation.z = -.18; tribunal.add(head);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, .1, 8, 32), gold); ring.position.set(0, 1.8, -.45); ring.rotation.x = .12; tribunal.add(ring); parent.add(tribunal);
+  const radial = new THREE.Mesh(new THREE.TorusGeometry(1.9, .11, 8, 36), gold); radial.position.set(1.4, 3.55, -.85); radial.rotation.x = Math.PI / 2; parent.add(radial);
+  for (const x of [-7.1, 7.1]) {
+    const statue = new THREE.Group();
+    const robe = new THREE.Mesh(new THREE.ConeGeometry(.85, 3.4, 6), stone); robe.position.y = 1.7; statue.add(robe);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(.72, .08, 8, 24), gold); halo.position.y = 3.9; halo.rotation.x = Math.PI / 2; statue.add(halo);
+    box(statue, [1.8, .22, 1.2], [0, .1, 0], stoneLight); statue.position.set(x, 0, -1.1); parent.add(statue);
+  }
+  const liftArch = new THREE.Mesh(new THREE.TorusGeometry(1.15, .1, 8, 28, Math.PI), material(palette.gold, palette.gold, .55)); liftArch.position.set(-8.1, 2.1, -.3); liftArch.rotation.z = Math.PI; parent.add(liftArch);
+  const sluiceArch = new THREE.Mesh(new THREE.TorusGeometry(1.15, .1, 8, 28, Math.PI), material(palette.cyan, palette.cyan, .45)); sluiceArch.position.set(8.1, 2.1, -.3); sluiceArch.rotation.z = Math.PI; parent.add(sluiceArch);
+  const reflection = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 1.2), new THREE.MeshBasicMaterial({color: 0x496080, transparent: true, opacity: .14, side: THREE.DoubleSide})); reflection.position.set(1.4, .03, .2); reflection.rotation.x = -Math.PI / 2; parent.add(reflection);
+}
+
 function buildRoom(index) {
   labProgress.visited[index] = true;
   bellWaves.splice(0).forEach(wave => scene?.remove(wave.mesh));
@@ -499,6 +554,7 @@ function buildRoom(index) {
       pipe.rotation.z = Math.sin(x) * .12;
       box(roomDecor, [1.4, .18, 1.1], [x, 1.05, .3], material(0x207d6e, 0x78e7a9, .8));
     }
+    addReservoirSet(roomDecor, roomSealBroken[1]);
     roomLabel = 'BLACK RESERVOIR';
   } else {
     for (let x = -8; x <= 8; x += 4) {
@@ -507,6 +563,7 @@ function buildRoom(index) {
       const rune = new THREE.Mesh(new THREE.TorusGeometry(.65, .06, 6, 24), material(palette.gold, palette.gold, .8));
       rune.position.set(x, 4.2, -.5); roomDecor.add(rune);
     }
+    addSunkenSealSet(roomDecor);
     roomLabel = 'THE SUNKEN SEAL';
   }
   scene.add(roomDecor);
@@ -609,6 +666,13 @@ function strikeTrainingEnemy(previous, current) {
       echoClapper = makeEchoClapper();
       scene.add(echoClapper);
     }
+    if (roomIndex === 1 && roomDecor?.userData.reservoir) {
+      const reservoir = roomDecor.userData.reservoir;
+      reservoir.drained = true;
+      reservoir.water.position.y = -.02;
+      reservoir.waterline.position.y = .08;
+      status.textContent = 'PUMP SEAL BROKEN // WATER DROPS / CLAPPER EXPOSED';
+    }
     if (roomIndex === 2) {
       if (passageGate) passageGate.visible = true;
       status.textContent = 'PASSAGE REVEALED // ENTER THE SUNKEN GATE';
@@ -619,7 +683,7 @@ function strikeTrainingEnemy(previous, current) {
   heroState.x = THREE.MathUtils.clamp(heroState.x - heroState.face * .08, -8.8, 8.8);
   if (target.userData.hp) status.textContent = `${label} HIT // ${target.userData.hp} VITALITY REMAINING`;
   else if (target.userData.kind !== 'seal') status.textContent = `${label} DEFEATED // ROOM CLEAR`;
-  else if (roomIndex === 1) status.textContent = 'ECHO SEAL BROKEN // CLAPPER EXPOSED';
+  else if (roomIndex === 1) status.textContent = 'PUMP SEAL BROKEN // WATER DROPS / CLAPPER EXPOSED';
   else if (roomIndex !== 2) status.textContent = `${label} BROKEN // PASSAGE REVEALED`;
   return true;
 }
@@ -823,6 +887,7 @@ async function setup() {
     labProgress.visited.fill(false); labProgress.visited[0] = true;
     Object.assign(labProgress, {echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false});
     depthComplete = false;
+    depthMapOpen = false;
     roomIndex = 0; heroState.x = -1.2; heroState.y = 0; heroState.grounded = true; heroState.onBalcony = false; heroState.jumpsUsed = 0;
     document.querySelector('#depth-map')?.classList.add('hidden');
     buildRoom(0); status.textContent = 'NEW DESCENT // THE BELL IS SILENT';
@@ -844,10 +909,17 @@ async function setup() {
   window.addEventListener('keydown', event => {
     if (root.classList.contains('hidden')) return;
     const key = event.key.toLowerCase();
-    if ([' ', 'arrowleft', 'arrowright', 'a', 'd', 'j', 'l', 'shift', 'm', '`'].includes(key)) event.preventDefault();
+    if ([' ', 'arrowleft', 'arrowright', 'a', 'd', 'j', 'l', 'shift', 'm', 'e', '`'].includes(key)) event.preventDefault();
     if (event.repeat && [' ', 'j', 'l', 'shift', 'm'].includes(key)) return;
-    if (key === 'm') { const map = document.querySelector('#depth-map'); if (map) { map.classList.toggle('hidden'); updateDepthMap(); } return; }
+    if (key === 'm') { const map = document.querySelector('#depth-map'); if (map) { depthMapOpen = !depthMapOpen; map.classList.toggle('hidden', !depthMapOpen); updateDepthMap(); } return; }
     if (key === '`') { document.querySelector('#depth-debug')?.classList.toggle('hidden'); return; }
+    if (key === 'e' && roomIndex === 0 && labProgress.liftOpen && heroState.grounded && Math.abs(heroState.x - 7.25) < 1.35) {
+      roomIndex = 2;
+      heroState.x = -8.3;
+      buildRoom(roomIndex);
+      status.textContent = 'BELL LIFT // RISING TO THE SUNKEN SEAL';
+      return;
+    }
     if (key === 'j' && heroState.attackCooldown <= 0 && hurtTimer <= 0) { heroState.attack = .42; attackElapsed = 0; attackMissReported = false; attackHitTargets.clear(); bladeSample = bladeWorldEndpoints(); heroState.attackCooldown = .55; attackPulse = .55; }
     if (key === ' ' || key === 'w' || key === 'arrowup') {
       if (heroState.grounded) { heroState.vy = 6.4; heroState.grounded = false; heroState.onBalcony = false; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Takeoff'; jumpPulse = 1; }
@@ -864,6 +936,7 @@ async function setup() {
     if (root.classList.contains('hidden')) { raf = 0; return; }
     raf = requestAnimationFrame(animateLoop);
     const frameDt = Math.min(clock.getDelta(), .1);
+    if (depthMapOpen) { renderer.render(scene, camera); return; }
     simAccumulator += frameDt;
     let stepCount = 0;
     while (simAccumulator >= FIXED_DT && stepCount < 8) {
@@ -880,11 +953,10 @@ async function setup() {
       if (!roomSealBroken[roomIndex]) { heroState.x = 8.62; status.textContent = `${roomLabel} SEAL SEALED // BREAK IT TO PROCEED`; }
       else if (roomIndex === 1 && !labProgress.bellRung) { heroState.x = 8.62; status.textContent = 'EAST LIFT SEALED // RING THE BELL IN CHOIR GALLERY'; }
       else {
-        const liftShortcut = roomIndex === 0 && labProgress.liftOpen;
-        roomIndex = liftShortcut ? 2 : roomIndex + 1;
+        roomIndex += 1;
         heroState.x = -8.3;
         buildRoom(roomIndex);
-        status.textContent = liftShortcut ? 'BELL LIFT // RISING TO THE SUNKEN SEAL' : `${roomLabel} // DESCENT CONTINUES`;
+        status.textContent = `${roomLabel} // DESCENT CONTINUES`;
       }
     }
     if (roomIndex === 2 && roomSealBroken[2] && passageGate?.visible && heroState.x > 8.7 && !depthComplete) {
@@ -1003,6 +1075,11 @@ async function setup() {
     updateEnemyAI(dt, elapsed);
     if (heroState.hp <= 0) respawnLabHero('VANTA FALLEN');
     if (roomSeal?.visible) { roomSeal.rotation.y += dt * 1.2; roomSeal.position.y = 2.2 + Math.sin(elapsed * 2.4) * .16; roomSeal.userData.core.rotation.y -= dt * 2.1; roomSeal.userData.hit = Math.max(0, roomSeal.userData.hit - dt); roomSeal.scale.setScalar(roomSeal.userData.hit > 0 ? 1.15 : 1); }
+    if (roomDecor?.userData.reservoir) {
+      const reservoir = roomDecor.userData.reservoir;
+      reservoir.turbine.rotation.z += dt * (reservoir.drained ? .7 : .12);
+      reservoir.ripples.forEach((ripple, index) => ripple.scale.setScalar(1 + Math.sin(elapsed * 2 + index) * .08));
+    }
     if (passageGate?.visible) { passageGate.userData.ring.rotation.z += dt * 1.4; passageGate.scale.setScalar(1 + Math.sin(elapsed * 3) * .04); }
     if (liftShaft?.visible) { liftShaft.userData.ring.rotation.z += dt * 1.6; liftShaft.scale.setScalar(1 + Math.sin(elapsed * 4) * .035); }
     updateBellVisual(dt);
@@ -1028,4 +1105,6 @@ export async function openDepthPrototype() {
 export function closeDepthPrototype() {
   if (raf) cancelAnimationFrame(raf);
   raf = 0;
+  depthMapOpen = false;
+  document.querySelector('#depth-map')?.classList.add('hidden');
 }
