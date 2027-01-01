@@ -1,0 +1,20 @@
+{
+  "name": "eov",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:watch": "node --test --watch tests/unit/*.test.mjs",
+    "test:browser": "node tests/browser/run.mjs",
+    "test:perf": "node tests/browser/perf.mjs",
+    "test:discover": "node tests/discover.mjs",
+    "test:all": "node tests/run-all.mjs",
+    "test:replay": "node tests/replay.mjs",
+    "build": "node deploy/build.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.51.1",
+    "three": "0.160.0"
+  }
+}

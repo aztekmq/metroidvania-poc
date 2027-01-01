@@ -1,4 +1,4 @@
-const jsFallback = {
+export const jsFallback = {
   backend: 'JS FALLBACK',
   stepHorizontal(velocity, input, dt, maxSpeed) {
     const target = input * maxSpeed;

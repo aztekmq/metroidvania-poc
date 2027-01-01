@@ -7,9 +7,6 @@
     <link rel="icon" type="image/x-icon" href="assets/favicon.ico" />
     <link rel="apple-touch-icon" href="assets/echoes-vanta-favicon-source.png" />
     <title>Echoes of Vanta — 2.5D Metroidvania</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
     <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
   </head>
@@ -19,9 +16,8 @@
       <div class="scanlines"></div>
 
       <section id="title-screen" class="screen active">
-        <div class="title-ornament left"></div>
+        <img class="title-pilgrim" src="assets/vanta-pilgrim.png" alt="" />
         <div class="title-copy">
-          <div class="eyebrow">SEGA GAMING PRINCIPLE // UNIFIED 2.5D CAMPAIGN</div>
           <h1>Echoes<br /><span>of Vanta</span></h1>
           <p class="tagline">The dead remember. The living descend.</p>
           <button id="start-button" class="primary-button">Begin descent <span>→</span></button>
@@ -29,7 +25,6 @@
           <button id="depth-button" class="secondary-button hidden">Developer depth test <span>↗</span></button>
           <div class="controls-hint"><span>WASD / ARROWS</span> move &nbsp;·&nbsp; <span>SPACE</span> jump &nbsp;·&nbsp; <span>J</span> slash &nbsp;·&nbsp; <span>L</span> dash &nbsp;·&nbsp; <span>M</span> map</div>
         </div>
-        <div class="title-stats"><span>BUILD 0.1.0</span><span>◆</span><span>NO SIGNAL / 03:17</span></div>
       </section>
 
       <section id="hud" class="hud hidden" aria-live="polite">
@@ -62,9 +57,10 @@
       <div id="pause-hint" class="pause-hint hidden">R restart &nbsp;·&nbsp; ESC pause</div>
     </main>
     <section id="depth-prototype" class="depth-prototype hidden" aria-label="Echoes of Vanta unified 2.5D campaign">
+      <div class="depth-landscape" aria-hidden="true"></div>
       <canvas id="depth-canvas"></canvas>
       <div class="depth-vignette"></div>
-      <div class="depth-hud"><strong>THE CHOIR GALLERY</strong></div>
+      <div class="depth-hud"><span>The Floodline</span><strong>Floodline Wake</strong></div>
       <div id="depth-debug" class="depth-debug hidden"><span class="eyebrow">PROMPT 07 // MAKE THE WORLD REMEMBER</span><span>FLOOD MACHINERY / FRACTURED TRIBUNAL / RETURN ROUTES</span><span id="depth-asset-status">PILGRIM ASSET: LOADING</span><span>BACKQUOTE TO HIDE DEBUG</span></div>
       <div id="depth-victory" class="depth-victory hidden" role="status"><span class="eyebrow">MEMORY TRACE COMPLETE</span><strong>VANTA REMEMBERS<br /><em>YOU.</em></strong><p>The first descent is complete. The depths remain open.</p><button id="depth-victory-close" class="primary-button">Return to title <span>↺</span></button></div>
       <div id="depth-map" class="depth-map hidden" aria-label="Vanta world map">

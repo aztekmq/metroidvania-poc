@@ -1,5 +1,8 @@
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 import {GLTFLoader} from 'https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import {pilgrimPose} from './character-art.js';
+import {createCharacter, loadCharacterArt, setPose} from './character-mesh.js';
+import {addFloor, addHazard, addLedge, animateScenery, dressRoom, gateAt, glow, loadScenery, makeSlashArc, paint} from './scenery.js';
 import {loadVantaCore} from './wasm/core.js';
 
 const root = document.querySelector('#depth-prototype');
@@ -9,6 +12,7 @@ let renderer;
 let scene;
 let camera;
 let hero;
+let pilgrimArt;
 let blade;
 let initialized = false;
 let raf = 0;
@@ -65,8 +69,16 @@ const LEGACY_SAVE_KEY = 'echoes-vanta-save-v1';
 const BACKUP_SAVE_KEY = 'echoes-vanta-save-v2.backup';
 let campaignId = null;
 let saveRevision = 0;
+let saveLocked = false;
+let lastCheckpoint = null;
+let waitingAfterFall = false;
 let roomEntrySide = 'left';
 let lastSafeFooting = {x: -1.2, y: 0};
+let deathCount = 0;
+let attackCount = 0;
+const params = new URLSearchParams(location.search);
+const testMode = params.has('vantaTest');
+const manualTicks = testMode && params.has('manualTicks');
 const LEGACY_ROOM_ALIASES = [8, 13, 20];
 const CAMPAIGN_ROOMS = [
   {id: 0, name: 'FLOODLINE WAKE', region: 'THE FLOODLINE', theme: 'floodline', right: 1, layout: 'wake', reward: 'movement' },
@@ -190,6 +202,10 @@ function parseCampaignSave(raw, legacy = false) {
     if (!record || typeof record !== 'object' || !record.progress || !Array.isArray(record.roomSealBroken)) return null;
     if (legacy) return {...record, version: SAVE_VERSION, campaignId: `legacy-${record.timestamp || Date.now()}`, revision: 0};
     if (record.version !== SAVE_VERSION || typeof record.campaignId !== 'string' || !record.campaignId) return null;
+    if (!Number.isSafeInteger(record.revision) || record.revision < 0 ||
+        !Number.isInteger(record.roomIndex) || !CAMPAIGN_ROOMS[record.roomIndex] ||
+        !Array.isArray(record.progress.visited) ||
+        ['collectedShards', 'brokenWalls', 'optionalRewards'].some(key => record.progress[key] != null && !Array.isArray(record.progress[key]))) return null;
     return record;
   } catch {
     return null;
@@ -214,9 +230,18 @@ function readCampaignSave() {
 }
 
 function saveCampaign() {
+  if (saveLocked) return false;
   try {
     const primaryRaw = localStorage.getItem(SAVE_KEY);
-    const previous = parseCampaignSave(primaryRaw) || parseCampaignSave(localStorage.getItem(BACKUP_SAVE_KEY));
+    const backupRaw = localStorage.getItem(BACKUP_SAVE_KEY);
+    const previous = parseCampaignSave(primaryRaw) || parseCampaignSave(backupRaw);
+    // Re-read storage at the write, even when a background tab missed the
+    // storage event. Room numbers cannot order checkpoints during backtracking.
+    if (!previous && (primaryRaw !== null || backupRaw !== null)) return false;
+    if (previous && previous.revision > saveRevision) {
+      status.textContent = 'NEWER CHECKPOINT IN ANOTHER TAB // RELOAD TO CONTINUE';
+      return false;
+    }
     if (!campaignId) campaignId = previous?.campaignId || createCampaignId();
     if (previous?.campaignId && previous.campaignId !== campaignId) return false;
     const previousProgress = previous?.progress || {};
@@ -256,29 +281,34 @@ function saveCampaign() {
       timestamp: Date.now()
     };
     if (primaryRaw && parseCampaignSave(primaryRaw)) localStorage.setItem(BACKUP_SAVE_KEY, primaryRaw);
-    localStorage.setItem(SAVE_KEY, JSON.stringify(record));
+    const primary = JSON.stringify(record);
+    localStorage.setItem(SAVE_KEY, primary);
+    lastCheckpoint = {primary, backup: localStorage.getItem(BACKUP_SAVE_KEY), record};
     saveRevision = nextRevision;
     return true;
   } catch (error) { console.warn('Vanta save unavailable', error); return false; }
 }
 
-// A player can have the title page open in another browser tab while the
-// campaign is running. Older tabs may emit a stale snapshot after a room
-// transition, so repair only regressions observed through the storage event.
+// Background renderers can briefly read an old localStorage snapshot. If two
+// writes race, keep the higher revision, or the first writer of a tied revision.
+// Never repair a different campaign, a deleted save or a later replacement.
 window.addEventListener('storage', event => {
-  if (event.key !== SAVE_KEY || !event.newValue || !initialized) return;
+  if (event.key !== SAVE_KEY || saveLocked || !lastCheckpoint) return;
+  const incoming = parseCampaignSave(event.newValue);
+  if (!incoming || incoming.campaignId !== campaignId) return;
+  const {primary, backup, record} = lastCheckpoint;
+  if (incoming.revision > record.revision ||
+      (incoming.revision === record.revision && (incoming.timestamp < record.timestamp ||
+       (incoming.timestamp === record.timestamp && event.newValue <= primary)))) {
+    lastCheckpoint = null;
+    return;
+  }
+  if (event.newValue === primary || localStorage.getItem(SAVE_KEY) !== event.newValue) return;
   try {
-    const incoming = parseCampaignSave(event.newValue);
-    if (!incoming || incoming.campaignId !== campaignId || Number(incoming.revision) <= saveRevision) return;
-    const incomingProgress = incoming.progress || {};
-    const currentIsAhead =
-      (depthComplete && !incoming.depthComplete) ||
-      (labProgress.bossDefeated && !incomingProgress.bossDefeated) ||
-      (labProgress.shards > (Number(incomingProgress.shards) || 0)) ||
-      (labProgress.bellRung && !incomingProgress.bellRung) ||
-      (labProgress.echoStep && !incomingProgress.echoStep);
-    if (currentIsAhead) saveCampaign();
-  } catch {}
+    if (backup === null) localStorage.removeItem(BACKUP_SAVE_KEY);
+    else localStorage.setItem(BACKUP_SAVE_KEY, backup);
+    localStorage.setItem(SAVE_KEY, primary);
+  } catch (error) { console.warn('Vanta checkpoint recovery failed', error); }
 });
 
 function loadCampaign() {
@@ -345,10 +375,14 @@ function material(color, emissive = 0x000000, intensity = 0) {
 function disposeObject3D(object) {
   if (!object) return;
   object.traverse(child => {
+    if (child.userData.sharedArt) {
+      child.material.dispose();
+      return;
+    }
     child.geometry?.dispose?.();
     const materials = child.material ? (Array.isArray(child.material) ? child.material : [child.material]) : [];
     materials.forEach(entry => {
-      Object.values(entry).forEach(value => value?.isTexture && value.dispose?.());
+      Object.values(entry).forEach(value => value?.isTexture && !value.userData.shared && value.dispose?.());
       entry.dispose?.();
     });
   });
@@ -411,9 +445,12 @@ function makeHero() {
   sword.position.set(0, .47, -.08);
   sword.rotation.z = -.2;
   blade.add(sword);
-  blade.position.set(.86, 1.55, -.25);
+  const gripSocket = new THREE.Group();
+  gripSocket.position.set(.86, 1.55, -.25);
   blade.rotation.z = -.55;
-  group.add(blade);
+  gripSocket.add(blade);
+  group.add(gripSocket);
+  group.userData.sockets = {grip: gripSocket};
   group.userData.parts = {torso, mantle, helm, leftLeg, rightLeg, leftArm, rightArm, cape, shard};
   group.position.set(-1.2, 0, .2);
   return group;
@@ -421,7 +458,9 @@ function makeHero() {
 
 async function loadPilgrimAsset(fallback) {
   const loader = new GLTFLoader();
-  const gltf = await new Promise((resolve, reject) => loader.load('assets/models/pilgrim.glb', resolve, undefined, reject));
+  const response = await fetch('assets/models/pilgrim.glb');
+  if (!response.ok) throw new Error('Failed to load Pilgrim rig (' + response.status + ')');
+  const gltf = await loader.parseAsync(await response.arrayBuffer(), 'assets/models/');
   const model = gltf.scene;
   model.name = 'Pilgrim_GLTF_Rig';
   const importedBounds = new THREE.Box3().setFromObject(model);
@@ -527,113 +566,62 @@ function updatePilgrimClips(dt, axis) {
   pilgrimMixer.update(dt);
 }
 
-function makeTrainingEnemy(type = 'walker', startX = 2.4) {
+function makeEnemy(type, startX) {
   const group = new THREE.Group();
-  const accent = type === 'sentinel' ? palette.gold : palette.pink;
-  const shell = material(type === 'sentinel' ? 0x302d52 : 0x351f45, accent, .12);
-  const dark = material(0x0b101c);
-  const violet = material(0x8b45d6, 0x8b45d6, 1.2);
-  const eye = material(accent, accent, 1.4);
-  const visual = new THREE.Group();
-  const parts = {};
-  if (type === 'walker') {
-    parts.body = box(visual, [1.02, 1.45, .72], [0, 1.05, 0], shell);
-    parts.body.rotation.z = -.12;
-    parts.mask = new THREE.Mesh(new THREE.ConeGeometry(.48, .72, 5), material(0xc7c4d0, 0x291f3d, .12));
-    parts.mask.position.set(.08, 2.16, -.04); parts.mask.rotation.z = -.08; visual.add(parts.mask);
-    parts.cowl = new THREE.Mesh(new THREE.ConeGeometry(.7, 1.1, 6, 1, true), material(0x5a1d3f, palette.pink, .08));
-    parts.cowl.position.set(.08, 1.85, .18); parts.cowl.rotation.z = Math.PI; visual.add(parts.cowl);
-    parts.cage = new THREE.Mesh(new THREE.TorusGeometry(.35, .07, 6, 12), material(0x8d663a, palette.gold, .15));
-    parts.cage.position.set(-.54, 1.75, -.16); visual.add(parts.cage);
-    parts.ember = new THREE.Mesh(new THREE.OctahedronGeometry(.2), violet); parts.ember.position.set(-.54, 1.75, -.22); visual.add(parts.ember);
-    parts.crook = new THREE.Group();
-    box(parts.crook, [.12, 1.55, .12], [0, -.62, 0], material(0x9a7046, palette.gold, .12));
-    const hook = new THREE.Mesh(new THREE.TorusGeometry(.22, .06, 6, 12, Math.PI * 1.25), material(0xc28d55, palette.gold, .15));
-    hook.position.y = -1.38; hook.rotation.z = Math.PI; parts.crook.add(hook); parts.crook.position.set(.62, 1.1, -.18); parts.crook.rotation.z = -.2; visual.add(parts.crook);
-    parts.legL = box(visual, [.28, .8, .35], [-.28, .1, 0], dark); parts.legR = box(visual, [.28, .8, .35], [.28, .1, 0], dark);
-  } else {
-    parts.shroud = new THREE.Mesh(new THREE.ConeGeometry(.62, 1.5, 7, 1, true), material(0xc4d5d0, 0x1b5662, .08));
-    parts.shroud.position.y = 1.15; parts.shroud.rotation.z = Math.PI; visual.add(parts.shroud);
-    parts.slit = box(visual, [.16, .72, .08], [0, 1.95, -.4], violet); parts.slit.rotation.z = .04;
-    parts.petalL = box(visual, [.18, .9, .1], [-.42, 2.05, -.18], shell); parts.petalL.rotation.z = -.42;
-    parts.petalR = box(visual, [.18, .9, .1], [.42, 2.05, -.18], shell); parts.petalR.rotation.z = .42;
-    parts.petalTop = new THREE.Mesh(new THREE.ConeGeometry(.25, .65, 4), shell); parts.petalTop.position.y = 2.65; visual.add(parts.petalTop);
-    parts.chainL = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, 1.3, 6), material(0xa27a40, palette.gold, .1)); parts.chainL.position.set(-.35, .1, .1); visual.add(parts.chainL);
-    parts.chainR = parts.chainL.clone(); parts.chainR.position.x = .35; visual.add(parts.chainR);
-  }
+  const boss = type === 'warden';
+  const maxHp = boss ? 12 : type === 'sentinel' ? 4 : 3;
+  const height = boss ? 3.85 : type === 'sentinel' ? 2.55 : 2.4;
+  const visual = createCharacter(type, height, 4);
+  visual.position.set(0, 0, 0);
   group.add(visual);
   const bar = new THREE.Group();
-  box(bar, [1.5, .08, .04], [0, 0, 0], material(0x130d1b));
-  const fill = box(bar, [1.45, .045, .045], [0, 0, -.03], material(palette.pink, palette.pink, .5));
-  bar.position.set(0, type === 'sentinel' ? 3.35 : 3.25, 0);
+  const width = boss ? 2.4 : 1.45;
+  box(bar, [width + .08, .1, .04], [0, 0, 0], material(0x130d1b));
+  const color = boss ? palette.gold : palette.pink;
+  const fill = box(bar, [width, .055, .045], [0, 0, .03], material(color, color, .8));
+  bar.position.set(0, height + (boss ? 1.05 : .22), .25);
+  bar.visible = boss;
   group.add(bar);
-  const maxHp = type === 'sentinel' ? 4 : 3;
-  bar.visible = false;
-  group.userData = {type, hp: maxHp, maxHp, bar, fill, hit: 0, cooldown: 0, patrol: startX, spawnId: `${type}-room-${roomIndex}`, state: 'rest', stateTime: 0, attackDirection: 1, visual, parts, testStationary: false};
-  fill.scale.x = maxHp / 3;
-  group.position.set(startX, 0, .2);
+  group.position.set(startX, 0, .48);
+  group.userData = {
+    type, boss, hp: maxHp, maxHp, bar, fill, visual, hit: 0, cooldown: boss ? .8 : 0,
+    pattern: 0, counterWindow: 0, counterPromptDelay: 0, counterPrompted: false,
+    patrol: startX, spawnId: boss ? 'warden-arena' : `${type}-room-${roomIndex}`,
+    state: 'rest', stateTime: 0, attackDirection: 1, testStationary: false
+  };
   return group;
 }
 
-function makeWarden() {
-  const group = new THREE.Group();
-  const shell = material(0x493958, palette.gold, .2);
-  const metal = material(0x765b48, palette.gold, .3);
-  const glow = material(palette.cyan, palette.cyan, 1.5);
-  const body = box(group, [1.55, 2.35, .9], [0, 1.35, 0], shell);
-  body.rotation.z = -.04;
-  const mantle = new THREE.Mesh(new THREE.ConeGeometry(1.35, 1.8, 6, 1, true), material(0x24182e, palette.pink, .08));
-  mantle.position.set(0, .72, .12); mantle.rotation.z = Math.PI; mantle.scale.z = .7; group.add(mantle);
-  const helm = new THREE.Mesh(new THREE.ConeGeometry(.72, 1.2, 6), metal);
-  helm.position.set(0, 3.05, 0); group.add(helm);
-  const visor = box(group, [.82, .16, .1], [0, 2.94, -.66], glow);
-  const armL = box(group, [.35, 1.6, .38], [-1.03, 1.55, 0], metal); armL.rotation.z = -.22;
-  const armR = box(group, [.35, 1.6, .38], [1.03, 1.55, 0], metal); armR.rotation.z = .22;
-  const halo = new THREE.Mesh(new THREE.TorusGeometry(1.25, .08, 8, 32), material(palette.gold, palette.gold, .8));
-  halo.position.set(0, 2.2, -.4); halo.rotation.x = Math.PI / 2; group.add(halo);
-  const bar = new THREE.Group();
-  box(bar, [2.2, .1, .04], [0, 0, 0], material(0x130d1b));
-  const fill = box(bar, [2.12, .055, .045], [0, 0, -.03], material(palette.gold, palette.gold, .8));
-  bar.position.set(0, 3.75, 0); group.add(bar); bar.visible = true;
-  group.position.set(3.2, 0, .15);
-  group.userData = {type: 'warden', hp: 12, maxHp: 12, bar, fill, hit: 0, cooldown: .8, pattern: 0, counterWindow: 0, counterPromptDelay: 0, counterPrompted: false, patrol: 3.2, spawnId: 'warden-arena', state: 'rest', stateTime: 0, attackDirection: 1, visual: group, parts: {body, mantle, helm, visor, halo}, testStationary: false, boss: true};
-  return group;
+function updateCharacterArt() {
+  const pose = pilgrimPose({
+    hurt: hurtTimer > 0, attacking: heroState.attack > 0, phase: attackElapsed / .42,
+    airborne: !heroState.grounded || heroState.dash > 0, landing: landingPulse > 0,
+    walking: Math.abs(heroState.vx) > .45, time: simulationTime, turning: turnTimer > 0
+  });
+  setPose(pilgrimArt, pose, heroState.face);
+  // The GLB supplies the attack sockets. The artwork already includes the sword.
+  hero.visible = !pilgrimArt.visible;
+  pilgrimArt.position.set(heroState.x, heroState.y, .48);
+  pilgrimArt.material.color.setHex(hurtTimer > 0 ? 0xff958c : 0xffffff);
+  for (const foe of enemies) {
+    const {type, state, visual, hit, hp, maxHp, boss, cooldown, counterWindow, attackDirection} = foe.userData;
+    const direction = state === 'lunge' || state === 'windup' ? attackDirection : Math.sign(heroState.x - foe.position.x) || 1;
+    let pose = type;
+    if (type === 'sentinel' && (state === 'windup' || (state === 'recovery' && foe.userData.stateTime > .34))) pose = 'casting';
+    if (boss && (cooldown < .36 || counterWindow > .56)) pose = 'raised';
+    setPose(visual, pose, direction);
+    visual.material.color.setHex(hit > 0 ? 0xff9786 : state === 'windup' ? 0xffcb7f : 0xffffff);
+    visual.rotation.z = state === 'windup' ? direction * .04 : state === 'lunge' ? -direction * .07 : 0;
+    foe.userData.bar.visible = boss || hp < maxHp;
+  }
 }
 
 function makeRoomSeal() {
   const group = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(.72, .1, 8, 32), material(palette.gold, palette.gold, .6));
-  const core = new THREE.Mesh(new THREE.OctahedronGeometry(.48, 0), material(palette.cyan, palette.cyan, 1.2));
-  group.add(ring, core);
-  group.position.set(5.2, 2.2, .1);
-  group.userData = {kind: 'seal', hp: 2, maxHp: 2, hit: 0, ring, core};
+  const core = paint(group,'seal',0,0,{width:1.95,z:0,order:3});
+  group.position.set(5.2, 2.2, .48);
+  group.userData = {kind:'seal', hp:2, maxHp:2, hit:0, core, light:glow(group,0xffae49,2.7,0,.72,3)};
   return group;
-}
-
-function makePassageGate(open = false) {
-  const gate = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05, .1, 8, 32), material(palette.gold, palette.gold, .8));
-  const core = new THREE.Mesh(new THREE.CircleGeometry(.82, 24), new THREE.MeshBasicMaterial({color: palette.pink, transparent: true, opacity: .18, side: THREE.DoubleSide}));
-  const beam = box(gate, [.08, 3.2, .08], [0, 0, .1], material(palette.cyan, palette.cyan, 1.4));
-  ring.rotation.y = Math.PI / 2;
-  core.rotation.y = Math.PI / 2;
-  gate.add(ring, core, beam);
-  gate.position.set(8.25, 2.1, .1);
-  gate.visible = open;
-  gate.userData.ring = ring;
-  return gate;
-}
-
-function makeLiftShaft(open = false) {
-  const lift = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(.82, .08, 8, 28), material(palette.gold, palette.gold, .8));
-  const beam = box(lift, [.08, 3.4, .08], [0, 0, .1], material(palette.cyan, palette.cyan, 1.3));
-  ring.rotation.y = Math.PI / 2;
-  lift.add(ring, beam);
-  lift.position.set(7.25, 2.3, .05);
-  lift.visible = open;
-  lift.userData.ring = ring;
-  return lift;
 }
 
 function makeEchoClapper() {
@@ -643,6 +631,7 @@ function makeEchoClapper() {
   const tineR = box(relic, [.08, .34, .08], [.18, -.35, 0], material(0xffd36e, palette.gold, .8)); tineR.rotation.z = .3;
   relic.add(fork, tineL, tineR);
   relic.position.set(3.55, .62, .1);
+  glow(relic,0xffd67a,2.4);
   relic.userData.spin = 0;
   return relic;
 }
@@ -652,6 +641,7 @@ function makeMemoryShard() {
   const core = new THREE.Mesh(new THREE.OctahedronGeometry(.28, 1), material(palette.gold, palette.gold, 1.6));
   const halo = new THREE.Mesh(new THREE.TorusGeometry(.48, .025, 6, 24), material(palette.cyan, palette.cyan, 1.2));
   halo.rotation.x = Math.PI / 2; relic.add(core, halo);
+  glow(relic,0xffbf62,1.85);
   relic.userData.core = core;
   return relic;
 }
@@ -718,73 +708,21 @@ function spawnRoomEnemies(index) {
   if (!room || room.reward === 'movement' || room.layout === 'dawn') return;
   if (room.boss) {
     if (labProgress.bossDefeated) return;
-    enemy = makeWarden();
+    enemy = makeEnemy('warden', 3.2);
     enemies.push(enemy); scene.add(enemy);
     return;
   }
   if (['floodline', 'choir'].includes(room.theme) && index % 2 === 0) {
-    enemy = makeTrainingEnemy('walker', 2.6);
+    enemy = makeEnemy('walker', 2.6);
     enemies.push(enemy); scene.add(enemy);
   }
   if (['reservoir', 'sunken'].includes(room.theme) && index % 2 === 1) {
-    const sentinel = makeTrainingEnemy('sentinel', 4.4);
+    const sentinel = makeEnemy('sentinel', 4.4);
     enemies.push(sentinel); scene.add(sentinel);
   }
   if (room.layout === 'arena') {
-    enemy = makeWarden();
+    enemy = makeEnemy('warden', 3.2);
     enemies.push(enemy); scene.add(enemy);
-  }
-}
-
-function addCampaignRoomSet(parent, room) {
-  const accent = room.theme === 'floodline' ? palette.cyan : room.theme === 'choir' ? palette.pink : room.theme === 'reservoir' ? 0x78e7a9 : palette.gold;
-  const darkStone = material(room.theme === 'sunken' ? 0x39243f : 0x13283b, accent, .08);
-  if (room.theme === 'floodline') {
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(18, .8), new THREE.MeshBasicMaterial({color: 0x155e6e, transparent: true, opacity: .3, side: THREE.DoubleSide}));
-    water.position.set(0, .08, .55); water.rotation.x = -Math.PI / 2; parent.add(water);
-    for (let x = -7; x <= 7; x += 2.8) {
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(1.25 + (room.id % 3) * .12, .08, 6, 20, Math.PI), material(0x1e5361, accent, .18));
-      arch.position.set(x, 2.35 + (room.id % 2) * .3, -1.1); arch.rotation.z = Math.PI; parent.add(arch);
-      const drip = box(parent, [.06, .75 + (room.id % 4) * .12, .06], [x + .35, 4.9, -.9], material(accent, accent, .45));
-      drip.rotation.z = Math.sin(x + room.id) * .2;
-    }
-    const layouts = {wake: [-5.8, 0, 5.8], sluice: [-6.2, -1.4, 4.4], vault: [-4.8, 2.2, 6.4], pump: [-6.4, -2.8, 2.8], moss: [-5.5, 1.1, 5.4], gate: [-6.8, -1, 6.8]};
-    for (const x of layouts[room.layout] || []) {
-      const ruin = box(parent, [.7 + (room.id % 2) * .25, 1.3 + (room.id % 3) * .35, .6], [x, .65, -.55], darkStone);
-      ruin.rotation.z = Math.sin(x * 2) * .09;
-    }
-  } else if (room.theme === 'choir') {
-    if (room.id === 8 || room.id === 9) addChoirGallerySet(parent);
-    else {
-      for (let x = -7.5; x <= 7.5; x += 3.75) {
-        const window = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 3.6), new THREE.MeshBasicMaterial({color: x % 2 ? palette.cyan : palette.pink, transparent: true, opacity: .18, side: THREE.DoubleSide}));
-        window.position.set(x, 4.5 + (room.id % 2) * .35, -1.1); parent.add(window);
-        const rib = new THREE.Mesh(new THREE.TorusGeometry(1.1, .07, 6, 24, Math.PI), material(0x6e506a, accent, .2));
-        rib.position.set(x, 3.05, -.9); rib.rotation.z = Math.PI; parent.add(rib);
-      }
-      box(parent, [5.2, .22, 1.1], [room.id % 2 ? 2.6 : -2.8, 1.52, -.4], darkStone);
-    }
-    if (room.id === 9) { box(parent, [3.3, .18, 1.1], [3.45, 1.78, -.35], darkStone); for (const x of [2.1, 3.45, 4.8]) box(parent, [.08, .65, .08], [x, 1.42, -.35], material(palette.gold, palette.gold, .35)); }
-  } else if (room.theme === 'reservoir') {
-    addReservoirSet(parent, room.id >= 17);
-    for (let x = -7; x <= 7; x += 3.5) {
-      const machine = new THREE.Mesh(new THREE.CylinderGeometry(.32 + (room.id % 2) * .12, .42, 1.5 + (room.id % 3) * .4, 10), material(0x244e48, accent, .25));
-      machine.position.set(x, .8, -.75); machine.rotation.z = Math.PI / 2; parent.add(machine);
-      const gauge = new THREE.Mesh(new THREE.TorusGeometry(.32, .06, 6, 20), material(palette.gold, palette.gold, .6));
-      gauge.position.set(x, 1.55, -.5); gauge.rotation.x = Math.PI / 2; parent.add(gauge);
-    }
-  } else {
-    if (room.id === 20) addSunkenSealSet(parent);
-    for (let x = -7.5; x <= 7.5; x += 3.75) {
-      const statue = new THREE.Mesh(new THREE.ConeGeometry(.58 + (room.id % 3) * .08, 2.8 + (room.id % 2) * .4, 6), darkStone);
-      statue.position.set(x, 1.4, -.9); parent.add(statue);
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(.65, .06, 6, 20), material(palette.gold, palette.gold, .5));
-      halo.position.set(x, 3.1, -.8); halo.rotation.x = Math.PI / 2; parent.add(halo);
-    }
-    if (room.id === 21) {
-      for (const x of [-6.4, 6.4]) { const pillar = box(parent, [1.1, 5.5, 1], [x, 2.7, -.8], material(0x4f2c53, palette.pink, .14)); pillar.rotation.z = x < 0 ? -.08 : .08; }
-      const arenaRing = new THREE.Mesh(new THREE.TorusGeometry(4.8, .05, 6, 48), material(palette.gold, palette.gold, .75)); arenaRing.position.y = .05; arenaRing.rotation.x = -Math.PI / 2; parent.add(arenaRing);
-    }
   }
 }
 
@@ -792,6 +730,7 @@ function moveToRoom(target, spawnX = -8.3, reason = 'DESCENT CONTINUES') {
   const destination = CAMPAIGN_ROOMS[target];
   if (!destination) return false;
   roomIndex = destination.id;
+  waitingAfterFall = false;
   heroState.x = spawnX;
   heroState.y = 0;
   heroState.vx = 0;
@@ -814,6 +753,11 @@ function resetCampaign() {
   clearCampaignSave();
   campaignId = createCampaignId();
   saveRevision = 0;
+  saveLocked = false;
+  lastCheckpoint = null;
+  waitingAfterFall = false;
+  deathCount = 0;
+  attackCount = 0;
   roomEntrySide = 'left';
   lastSafeFooting = {x: -1.2, y: 0};
   roomSealBroken.fill(false);
@@ -834,123 +778,6 @@ function resetCampaign() {
   updateDepthMap();
 }
 
-function addChoirGallerySet(parent) {
-  const bronze = material(0x5b3926, 0x241208, .16);
-  const bronzeEdge = material(0xd09a52, palette.gold, .34);
-  const timber = material(0x33231f, 0x160d12, .05);
-  const limestone = material(0x263b45, 0x10252e, .08);
-  const coldBeam = new THREE.MeshBasicMaterial({color: palette.cyan, transparent: true, opacity: .18, blending: THREE.AdditiveBlending});
-
-  const bell = new THREE.Group();
-  bell.position.set(3.25, 6.9, -1.05);
-  bell.scale.setScalar(1.28);
-  const shell = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.58, 1.45, 16, 2, true), bronze);
-  shell.scale.z = .78;
-  bell.add(shell);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(1.48, .13, 8, 28), bronzeEdge);
-  lip.position.y = -.72; lip.scale.z = .78; lip.rotation.x = Math.PI / 2; bell.add(lip);
-  const band = new THREE.Mesh(new THREE.TorusGeometry(1.19, .055, 6, 24), bronzeEdge);
-  band.position.y = .38; band.scale.z = .78; band.rotation.x = Math.PI / 2; bell.add(band);
-  const crown = box(bell, [.42, .28, .42], [0, .9, 0], bronzeEdge);
-  crown.rotation.z = Math.PI / 4;
-  const crack = box(bell, [.09, 1.18, .035], [.18, -.02, 1.22], coldBeam);
-  crack.rotation.z = -.24;
-  const crackBranch = box(bell, [.07, .5, .04], [-.05, -.05, 1.24], coldBeam);
-  crackBranch.rotation.z = .58;
-  const fork = new THREE.Group();
-  box(fork, [.09, .8, .09], [0, -.95, 0], bronzeEdge);
-  const forkL = box(fork, [.07, .42, .07], [-.16, -1.28, 0], bronzeEdge); forkL.rotation.z = -.35;
-  const forkR = box(fork, [.07, .42, .07], [.16, -1.28, 0], bronzeEdge); forkR.rotation.z = .35;
-  bell.add(fork); bell.userData.crack = crack; bell.userData.fork = fork; parent.add(bell);
-  parent.userData.bell = bell;
-
-  for (const [x, lean] of [[1.55, -.09], [4.95, .09]]) {
-    const support = box(parent, [.3, 4.7, .34], [x, 3.2, -.72], timber);
-    support.rotation.z = lean;
-    const brace = box(parent, [.18, 3.6, .2], [x + (lean < 0 ? .28 : -.28), 3.2, -.58], bronzeEdge);
-    brace.rotation.z = -lean * 1.2;
-  }
-  const balcony = box(parent, [3.2, .18, 1.1], [3.45, 1.78, -.35], limestone);
-  balcony.receiveShadow = true;
-  for (const x of [2.05, 3.45, 4.85]) box(parent, [.09, .55, .09], [x, 1.43, -.35], bronzeEdge);
-
-  const conduit = new THREE.Group();
-  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, 3.9, 8), bronzeEdge);
-  pipe.rotation.z = Math.PI / 2; pipe.position.set(6.2, 4.55, -.72); conduit.add(pipe);
-  const pipeGlow = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, 3.55, 6), new THREE.MeshBasicMaterial({color: palette.gold, transparent: true, opacity: .7}));
-  pipeGlow.rotation.z = Math.PI / 2; pipeGlow.position.set(6.2, 4.55, -.83); conduit.add(pipeGlow);
-  parent.add(conduit);
-
-  const rose = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.28, 12), new THREE.MeshBasicMaterial({color: 0x37677b, transparent: true, opacity: .18, side: THREE.DoubleSide}));
-  rose.position.set(-5.25, 5.05, -2.65); parent.add(rose);
-  for (const x of [-7.8, -5.25, -2.7]) {
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(2.1, .065, 6, 24, Math.PI), limestone);
-    rib.position.set(x, 3.1, -1.85); rib.rotation.z = Math.PI; parent.add(rib);
-  }
-  const loft = box(parent, [3.8, .22, .9], [-5.9, 2.15, -1.35], limestone);
-  loft.rotation.z = -.03;
-  const shadowMass = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.2), new THREE.MeshBasicMaterial({color: 0x02050b, transparent: true, opacity: .48, side: THREE.DoubleSide}));
-  shadowMass.position.set(-7.5, 2.4, -2.1); parent.add(shadowMass);
-  for (const x of [-9.2, 9.2]) {
-    const edge = new THREE.Mesh(new THREE.TorusGeometry(2.7, .11, 6, 24, Math.PI), limestone);
-    edge.position.set(x, 2.45, -.05); edge.rotation.z = x < 0 ? Math.PI / 2 : -Math.PI / 2; parent.add(edge);
-  }
-}
-
-function addReservoirSet(parent, drained) {
-  const copper = material(0x3d5b57, 0x102c2b, .22);
-  const copperEdge = material(0x9e7a4b, palette.gold, .18);
-  const wetStone = material(0x203941, 0x0a2528, .12);
-  const ivory = material(0xd0d6b9, 0x4a4c33, .08);
-  const water = new THREE.Mesh(new THREE.BoxGeometry(22, .06, 5.8), new THREE.MeshStandardMaterial({color: 0x103b46, emissive: 0x07232b, emissiveIntensity: .6, roughness: .2, metalness: .1, transparent: true, opacity: .72}));
-  water.position.set(0, drained ? -.02 : .22, .4); parent.add(water);
-  const waterline = box(parent, [22, .06, .12], [0, drained ? .08 : .37, -.1], ivory);
-  const turbine = new THREE.Group(); turbine.position.set(-3.8, 3.05, -1.0);
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(1.55, .18, 8, 28), copperEdge); turbine.add(wheel);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, .35, 12), copper); hub.rotation.x = Math.PI / 2; turbine.add(hub);
-  for (let i = 0; i < 6; i++) { const spoke = box(turbine, [.16, 2.5, .14], [0, 0, 0], copper); spoke.rotation.z = i * Math.PI / 3; turbine.add(spoke); }
-  const floodShadow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.8), new THREE.MeshBasicMaterial({color: 0x020b10, transparent: true, opacity: .52, side: THREE.DoubleSide}));
-  floodShadow.position.set(-3.8, 2.7, -2.0); parent.add(floodShadow); parent.add(turbine);
-  const aqueduct = new THREE.Group();
-  box(aqueduct, [.34, 4.4, .34], [5.7, 3.0, -.5], copper);
-  const bend = box(aqueduct, [2.4, .34, .34], [6.75, 5.05, -.5], copper); bend.rotation.z = -.08;
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(.42, .1, 8, 20), copperEdge); mouth.position.set(7.9, 4.82, -.5); mouth.rotation.y = Math.PI / 2; aqueduct.add(mouth); parent.add(aqueduct);
-  const safeEdge = box(parent, [4.6, .22, 1.15], [1.0, .12, -.3], wetStone);
-  safeEdge.receiveShadow = true;
-  const ripples = [];
-  for (const x of [-5.8, -1.8, 2.7]) { const ripple = new THREE.Mesh(new THREE.TorusGeometry(.55, .025, 6, 24), new THREE.MeshBasicMaterial({color: palette.cyan, transparent: true, opacity: .22})); ripple.rotation.x = Math.PI / 2; ripple.position.set(x, drained ? .12 : .27, .1); parent.add(ripple); ripples.push(ripple); }
-  const drainSteps = new THREE.Group();
-  for (let i = 0; i < 3; i++) box(drainSteps, [1.1, .16, .8], [3.6 + i * .55, .16 + i * .16, .25], ivory);
-  parent.add(drainSteps);
-  parent.userData.reservoir = {water, waterline, turbine, ripples, drained};
-}
-
-function addSunkenSealSet(parent) {
-  const stone = material(0x493958, 0x1a1028, .12);
-  const stoneLight = material(0x75506d, 0x30183a, .16);
-  const gold = material(0xb48a50, palette.gold, .25);
-  const indigo = new THREE.Mesh(new THREE.PlaneGeometry(18, 8), new THREE.MeshBasicMaterial({color: 0x120f2c, transparent: true, opacity: .72, side: THREE.DoubleSide}));
-  indigo.position.set(0, 3.7, -2.5); parent.add(indigo);
-  const roof = new THREE.Group();
-  for (const [x, rot] of [[-4.3, .13], [0, 0], [4.3, -.13]]) { const arc = new THREE.Mesh(new THREE.TorusGeometry(3.1, .13, 8, 32, Math.PI * .7), stoneLight); arc.position.set(x, 6.35, -1.5); arc.rotation.z = Math.PI + rot; roof.add(arc); }
-  parent.add(roof);
-  const tribunal = new THREE.Group(); tribunal.position.set(-3.2, 0, -.8);
-  const knees = box(tribunal, [1.35, .55, .85], [0, .32, 0], stone); knees.rotation.z = -.12;
-  const torso = box(tribunal, [.95, 1.55, .75], [0, 1.2, 0], stoneLight); torso.rotation.z = -.24;
-  const head = new THREE.Mesh(new THREE.ConeGeometry(.48, .82, 6), stone); head.position.set(.1, 2.35, 0); head.rotation.z = -.18; tribunal.add(head);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, .1, 8, 32), gold); ring.position.set(0, 1.8, -.45); ring.rotation.x = .12; tribunal.add(ring); parent.add(tribunal);
-  const radial = new THREE.Mesh(new THREE.TorusGeometry(1.9, .11, 8, 36), gold); radial.position.set(1.4, 3.55, -.85); radial.rotation.x = Math.PI / 2; parent.add(radial);
-  for (const x of [-7.1, 7.1]) {
-    const statue = new THREE.Group();
-    const robe = new THREE.Mesh(new THREE.ConeGeometry(.85, 3.4, 6), stone); robe.position.y = 1.7; statue.add(robe);
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(.72, .08, 8, 24), gold); halo.position.y = 3.9; halo.rotation.x = Math.PI / 2; statue.add(halo);
-    box(statue, [1.8, .22, 1.2], [0, .1, 0], stoneLight); statue.position.set(x, 0, -1.1); parent.add(statue);
-  }
-  const liftArch = new THREE.Mesh(new THREE.TorusGeometry(1.15, .1, 8, 28, Math.PI), material(palette.gold, palette.gold, .55)); liftArch.position.set(-8.1, 2.1, -.3); liftArch.rotation.z = Math.PI; parent.add(liftArch);
-  const sluiceArch = new THREE.Mesh(new THREE.TorusGeometry(1.15, .1, 8, 28, Math.PI), material(palette.cyan, palette.cyan, .45)); sluiceArch.position.set(8.1, 2.1, -.3); sluiceArch.rotation.z = Math.PI; parent.add(sluiceArch);
-  const reflection = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 1.2), new THREE.MeshBasicMaterial({color: 0x496080, transparent: true, opacity: .14, side: THREE.DoubleSide})); reflection.position.set(1.4, .03, .2); reflection.rotation.x = -Math.PI / 2; parent.add(reflection);
-}
-
 function buildRoom(index) {
   const room = CAMPAIGN_ROOMS[index] || CAMPAIGN_ROOMS[0];
   roomIndex = room.id;
@@ -969,26 +796,18 @@ function buildRoom(index) {
   if (optionalRelic) disposeObject3D(optionalRelic);
   optionalRelic = null;
   roomDecor = new THREE.Group();
-  roomDecor.position.z = -.4;
+  cameraNeedsSnap = true;
   const tint = regionTint(room);
   roomLight.color.setHex(tint.light);
   roomLight.intensity = tint.intensity;
-  scene.background.setHex(tint.background);
   scene.fog.color.setHex(tint.background);
-  addCampaignRoomSet(roomDecor, room);
+  dressRoom(roomDecor, room, roomSealBroken[index]);
   const design = ROOM_DESIGNS[index] || ROOM_DESIGNS[0];
   roomGaps = (ROOM_GAPS[index] || []).map(gap => ({
     ...gap,
-    falling: false,
-    direction: 0,
     crossed: heroState.x > gap.right
   }));
-  roomGaps.forEach(gap => {
-    gap.mesh = box(roomDecor, [gap.right - gap.left, .12, 1.8], [(gap.left + gap.right) / 2, -.16, .42], material(0x02050e, tint.light, .3));
-    box(roomDecor, [Math.max(.12, gap.right - gap.left - .16), .035, .78], [(gap.left + gap.right) / 2, -.08, .42], material(0x0a2635, tint.light, 1.05));
-    const rim = box(roomDecor, [gap.right - gap.left + .14, .07, .11], [(gap.left + gap.right) / 2, -.04, -.05], material(tint.light, tint.light, .85));
-    rim.userData.gap = gap;
-  });
+  addFloor(roomDecor, roomGaps);
   const collapsePlatforms = design.collapse || [];
   const permanentPlatforms = (design.platforms || []).filter(platform => !collapsePlatforms.some(collapse =>
     Math.abs(collapse.y - platform.y) < .05 && collapse.left === platform.left && collapse.right === platform.right
@@ -997,26 +816,22 @@ function buildRoom(index) {
     ...platform, baseLeft: platform.left, baseRight: platform.right, active: true, collapseTimer: 0
   }));
   roomPlatforms.forEach(platform => {
-    const platformMaterial = platform.collapseDelay ? material(0x5d3d57, palette.pink, .2) : platform.amplitude ? material(0x3b6b73, tint.light, .3) : material(0x263b45, tint.light, .12);
-    platform.mesh = box(roomDecor, [platform.right - platform.left, .18, 1.1], [(platform.left + platform.right) / 2, platform.y, -.35], platformMaterial);
-    platform.mesh.userData.platform = platform;
+    platform.mesh = addLedge(roomDecor, platform);
   });
   roomHazards = (design.hazards || []).map(hazard => {
-    const entry = {...hazard, cooldown: 0};
-    const hazardColor = /water|flood|reservoir|mist|current|drop|trench|shaft/i.test(entry.kind)
-      ? tint.light
-      : /steam|pressure|flame|impact|tide|masonry/i.test(entry.kind)
-        ? palette.gold
-        : palette.pink;
-    entry.mesh = box(roomDecor, [entry.right - entry.left, .08, 1.45], [(entry.left + entry.right) / 2, .04, .42], material(0x151a2a, hazardColor, .42));
-    const hazardCore = box(roomDecor, [Math.max(.08, entry.right - entry.left - .12), .025, .14], [(entry.left + entry.right) / 2, .1, .42], material(hazardColor, hazardColor, 1.1));
-    hazardCore.userData.hazard = entry;
-    entry.mesh.userData.hazard = entry;
-    return entry;
+    addHazard(roomDecor, hazard, roomGaps);
+    return {...hazard};
   });
   if (design.breakable && !labProgress.brokenWalls[index]) {
     const wall = design.breakable;
-    const mesh = box(roomDecor, [wall.width, 1.9, .72], [wall.x, .95, -.1], material(0x5b3d53, palette.pink, .1));
+    if (gapAt(wall.x)) {
+      // The Echo Vault's suspended wall can be struck from the lip of the gap.
+      for (const dx of [-.28,.28]) {
+        for (let y=1.47; y<10; y+=1.76) paint(roomDecor,'lamp',wall.x+dx,y,
+          {height:1.79,anchor:0,crop:[648,42,684,309],color:0xc4b5a6});
+      }
+    }
+    const mesh = paint(roomDecor,'wall',wall.x,.95,{height:1.95,order:3});
     mesh.userData = {kind: 'wall', hp: 2, maxHp: 2, hit: 0, reward: wall.optionalReward};
     roomBreakables.push(mesh);
   } else if (design.breakable && !labProgress.optionalRewards[index]) {
@@ -1032,18 +847,17 @@ function buildRoom(index) {
   bellAssembly = room.bell ? roomDecor.userData.bell || null : null;
   if (bellAssembly && labProgress.bellRung) {
     bellAssembly.userData.rung = true;
-    bellAssembly.userData.crack.material = material(palette.gold, palette.gold, 1.2);
+    bellAssembly.userData.light.material.opacity = 1;
   }
   if (eastGrille) disposeObject3D(eastGrille);
   eastGrille = null;
   if (liftShaft) disposeObject3D(liftShaft);
   liftShaft = null;
   if (room.id === 8) {
-    eastGrille = new THREE.Group();
-    for (let i = 0; i < 5; i++) box(eastGrille, [.08, 2.1, .08], [7.9 + i * .25, 1.05, .15], material(0x2b4b55, 0x122a32, .18));
-    eastGrille.visible = !labProgress.liftOpen;
+    eastGrille = gateAt(7.25, !labProgress.liftOpen);
+    eastGrille.userData.light.visible = false;
     scene.add(eastGrille);
-    liftShaft = makeLiftShaft(labProgress.liftOpen);
+    liftShaft = gateAt(7.25, labProgress.liftOpen);
     scene.add(liftShaft);
   }
   if (echoClapper) disposeObject3D(echoClapper);
@@ -1062,11 +876,12 @@ function buildRoom(index) {
   if (!room.sealed || roomSealBroken[index]) roomSeal.userData.hp = 0;
   scene.add(roomSeal);
   if (passageGate) disposeObject3D(passageGate);
-  passageGate = room.id === 20 ? makePassageGate(roomSealBroken[index]) : null;
+  passageGate = room.id === 20 ? gateAt(8.25, roomSealBroken[index]) : null;
   if (passageGate) scene.add(passageGate);
   if (scene) spawnRoomEnemies(index);
   status.textContent = room.sealed && !roomSealBroken[index] ? `${roomLabel} // GATE SEALED // J BREAK SEAL` : `${roomLabel} // A/D TRAVERSE`;
-  const label = document.querySelector('.depth-hud strong'); if (label) label.textContent = roomLabel;
+  document.querySelector('.depth-hud span').textContent = room.region;
+  document.querySelector('.depth-hud strong').textContent = room.name.toLowerCase();
   updateDepthMap();
 }
 
@@ -1096,6 +911,7 @@ function orientBladeWorld(angle) {
 function emitImpactBurst(position, color = palette.cyan) {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(.07, 8, 8), material(color, color, 1.8));
   mesh.position.copy(position);
+  glow(mesh,color,1.8,1,.75,6);
   scene.add(mesh);
   impactBursts.push({mesh, life: .18});
 }
@@ -1127,14 +943,12 @@ function strikeTrainingEnemy(previous, current) {
   target.userData.hp -= 1;
   target.userData.hit = .24;
   if (target.userData.kind === 'wall') {
-    target.material.emissiveIntensity = .9;
-    target.scale.setScalar(1.06);
+    target.material.color.setHex(0xff8f75);
   } else if (target.userData.fill) {
     target.userData.fill.scale.x = Math.max(0.01, target.userData.hp / target.userData.maxHp);
-    target.userData.fill.position.x = -(.72 * (1 - target.userData.hp / target.userData.maxHp));
+    target.userData.fill.position.x = -target.userData.fill.geometry.parameters.width * .5 * (1 - target.userData.hp / target.userData.maxHp);
   } else {
-    target.userData.core.scale.setScalar(Math.max(.25, target.userData.hp / target.userData.maxHp));
-    target.userData.ring.rotation.x += .4;
+    target.userData.core.material.color.setHex(0xffb585);
   }
   if (target.userData.hp <= 0) {
     target.visible = false;
@@ -1171,8 +985,6 @@ function strikeTrainingEnemy(previous, current) {
     if (roomIndex >= 12 && roomIndex <= 17 && roomDecor?.userData.reservoir) {
       const reservoir = roomDecor.userData.reservoir;
       reservoir.drained = true;
-      reservoir.water.position.y = -.02;
-      reservoir.waterline.position.y = .08;
       status.textContent = 'PUMP SEAL BROKEN // WATER DROPS / CLAPPER EXPOSED';
     }
     if (roomIndex === 20) {
@@ -1193,6 +1005,9 @@ function strikeTrainingEnemy(previous, current) {
 }
 
 function respawnLabHero(reason) {
+  deathCount += 1;
+  // Stay safe from incoming bolts while waiting for fresh input on the ledge.
+  waitingAfterFall = heroState.y < -1.8;
   const warden = enemies.find(foe => foe.userData.boss);
   if (warden && !labProgress.bossDefeated) {
     warden.userData.hp = warden.userData.maxHp;
@@ -1205,6 +1020,7 @@ function respawnLabHero(reason) {
     warden.position.set(3.2, 0, .15);
     warden.visible = true;
     warden.userData.fill.scale.x = 1;
+    warden.userData.fill.position.x = 0;
     projectiles.splice(0).forEach(shot => disposeObject3D(shot.mesh));
   }
   const sideAnchor = roomEntrySide === 'right' ? 8.3 : roomIndex === 0 ? -1.2 : -7.8;
@@ -1227,8 +1043,12 @@ function respawnLabHero(reason) {
   heroState.platformY = respawnY;
   heroState.attack = 0;
   heroState.attackCooldown = 0;
+  heroState.dash = 0;
   heroState.dashInvuln = 0;
   heroState.dashCooldown = 0;
+  heroState.jumpsUsed = 0;
+  // A held direction must be released and pressed again after a fall.
+  keys.clear();
   attackHitTargets.clear();
   attackElapsed = 0;
   attackCanDamage = false;
@@ -1239,14 +1059,20 @@ function respawnLabHero(reason) {
   bladeSample = null;
   turnTimer = 0;
   roomGaps.forEach(gap => {
-    gap.falling = false;
-    gap.direction = 0;
     gap.crossed = heroState.x > gap.right;
   });
   projectiles.splice(0).forEach(shot => disposeObject3D(shot.mesh));
   updateLabHealth();
   status.textContent = `${reason} // RESPAWNED AT ${roomEntrySide === 'right' ? 'EAST' : 'WEST'} SAFE FOOTING`;
   saveCampaign();
+}
+
+function addBolt(mesh) {
+  mesh.material.transparent = true;
+  mesh.material.depthTest = false;
+  mesh.renderOrder = 6;
+  glow(mesh,mesh.material.color,mesh.geometry.parameters.radius*10,0,.9,6);
+  scene.add(mesh);
 }
 
 function updateEnemyAI(dt, elapsed) {
@@ -1257,7 +1083,6 @@ function updateEnemyAI(dt, elapsed) {
     foe.userData.counterPromptDelay = Math.max(0, (foe.userData.counterPromptDelay || 0) - dt);
     const dx = hero.position.x - foe.position.x;
     if (foe.userData.type === 'warden') {
-      const parts = foe.userData.parts;
       const phase = foe.userData.hp <= 4 ? 3 : foe.userData.hp <= 8 ? 2 : 1;
       if (foe.userData.counterWindow > 0 && foe.userData.counterPromptDelay <= 0 && !foe.userData.counterPrompted) {
         foe.userData.counterPrompted = true;
@@ -1266,9 +1091,6 @@ function updateEnemyAI(dt, elapsed) {
         foe.userData.counterPrompted = false;
         if (status.textContent === 'WARDEN EXPOSED // COUNTER NOW') status.textContent = 'WARDEN TIDE // RESET POSITION';
       }
-      parts.halo.rotation.z += dt * (1.2 + phase * .35);
-      parts.halo.scale.setScalar(foe.userData.counterWindow > 0 ? 1.16 : 1);
-      parts.mantle.rotation.y = Math.sin(elapsed * 2.2) * .08;
       if (Math.abs(dx) > 2.1) foe.position.x += Math.sign(dx) * (1.3 + phase * .25) * dt;
       foe.position.x = THREE.MathUtils.clamp(foe.position.x, -5.4, 5.4);
       if (foe.userData.cooldown <= 0) {
@@ -1277,19 +1099,19 @@ function updateEnemyAI(dt, elapsed) {
         if (pattern === 0) {
           for (let shotIndex = 0; shotIndex < phase; shotIndex++) {
             const orb = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 10), material(shotIndex % 2 ? palette.gold : palette.pink, shotIndex % 2 ? palette.gold : palette.pink, 1.6));
-            orb.position.set(foe.position.x, foe.position.y + 1.75, .1); scene.add(orb);
+            orb.position.set(foe.position.x, foe.position.y + 1.75, .1); addBolt(orb);
             projectiles.push({mesh: orb, vx: direction * 3.4, vy: (shotIndex - (phase - 1) / 2) * .7, gravity: 0, life: 3.2, spawnId: foe.userData.spawnId});
           }
           status.textContent = `WARDEN PHASE ${phase} // SURVIVE THE TIDE`;
         } else if (pattern === 1) {
           const wave = new THREE.Mesh(new THREE.SphereGeometry(.24, 12, 12), material(palette.pink, palette.pink, 1.9));
-          wave.position.set(foe.position.x, .92, .1); scene.add(wave);
+          wave.position.set(foe.position.x, .92, .1); addBolt(wave);
           projectiles.push({mesh: wave, vx: direction * 4.8, vy: 0, gravity: 0, life: 2.6, spawnId: foe.userData.spawnId, groundWave: true});
           status.textContent = 'TIDE SWEEP // JUMP OR DASH';
         } else {
           for (let shotIndex = 0; shotIndex < phase + 1; shotIndex++) {
             const rain = new THREE.Mesh(new THREE.SphereGeometry(.12, 10, 10), material(palette.gold, palette.gold, 1.8));
-            rain.position.set(hero.position.x + (shotIndex - phase / 2) * 1.05, 4.9, .1); scene.add(rain);
+            rain.position.set(hero.position.x + (shotIndex - phase / 2) * 1.05, 4.9, .1); addBolt(rain);
             projectiles.push({mesh: rain, vx: direction * 1.2, vy: -.6, gravity: -8.5, life: 2.4, spawnId: foe.userData.spawnId});
           }
           status.textContent = 'TIDE RAIN // MOVE TO A SAFE LANE';
@@ -1304,57 +1126,45 @@ function updateEnemyAI(dt, elapsed) {
         status.textContent = `WARDEN CONTACT // VITALITY ${heroState.hp}/${heroState.maxHp}`;
       }
     } else if (foe.userData.type === 'walker') {
-      const parts = foe.userData.parts;
       if (foe.userData.state === 'rest' && !foe.userData.testStationary && Math.abs(dx) < 6 && foe.userData.cooldown <= 0) {
         foe.userData.state = 'windup'; foe.userData.stateTime = .45; foe.userData.attackDirection = Math.sign(dx) || 1;
         status.textContent = 'WALKER WIND-UP // JUMP THE CROOK';
       } else if (foe.userData.state === 'windup') {
         foe.userData.stateTime -= dt;
-        parts.crook.rotation.z = -.2 - foe.userData.attackDirection * .7 * (1 - Math.max(0, foe.userData.stateTime) / .45);
-        parts.cage.rotation.z = Math.sin(elapsed * 18) * .08;
         if (foe.userData.stateTime <= 0) { foe.userData.state = 'lunge'; foe.userData.stateTime = .18; status.textContent = 'WALKER CROOK LUNGE // JUMP CLEAR'; }
       } else if (foe.userData.state === 'lunge') {
         foe.position.x += foe.userData.attackDirection * 3.8 * dt;
         foe.userData.stateTime -= dt;
-        parts.crook.rotation.z = -.2 + foe.userData.attackDirection * .25;
         if (Math.abs(dx) < 1.25 && heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0 && heroState.y < .55) {
           heroState.x = THREE.MathUtils.clamp(heroState.x + Math.sign(dx) * .22, -8.8, 8.8); heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; heroState.hitCooldown = .7; updateLabHealth(); status.textContent = `WALKER CROOK HIT // VITALITY ${heroState.hp}/${heroState.maxHp}`;
         }
         if (foe.userData.stateTime <= 0) { foe.userData.state = 'recovery'; foe.userData.stateTime = .55; status.textContent = 'WALKER RECOVERY // COUNTER NOW'; }
       } else if (foe.userData.state === 'recovery') {
         foe.userData.stateTime -= dt;
-        parts.crook.rotation.z = THREE.MathUtils.damp(parts.crook.rotation.z, -.2, 10, dt);
         if (foe.userData.stateTime <= 0) { foe.userData.state = 'rest'; foe.userData.cooldown = .7; status.textContent = 'WALKER REST // NEXT TELL ARMED'; }
       } else if (!foe.userData.testStationary) {
         foe.position.x = foe.userData.patrol + Math.sin(elapsed * .7 + foe.userData.patrol) * .55;
       }
     } else {
-      const parts = foe.userData.parts;
       foe.position.y = .18 + Math.sin(elapsed * 2.2 + foe.userData.patrol) * .12;
       if (foe.userData.state === 'rest' && Math.abs(dx) < 8 && foe.userData.cooldown <= 0) {
-        foe.userData.state = 'windup'; foe.userData.stateTime = .65; status.textContent = 'SENTINEL PETALS OPEN // EVADE THE AIM';
+        foe.userData.state = 'windup'; foe.userData.stateTime = .65; foe.userData.attackDirection = Math.sign(dx) || 1; status.textContent = 'SENTINEL PETALS OPEN // EVADE THE AIM';
       } else if (foe.userData.state === 'windup') {
         foe.userData.stateTime -= dt;
-        const progress = 1 - Math.max(0, foe.userData.stateTime) / .65;
-        parts.petalL.rotation.z = -.42 - progress * .55;
-        parts.petalR.rotation.z = .42 + progress * .55;
-        parts.petalTop.rotation.z = progress * .2;
         if (foe.userData.stateTime <= 0) {
           const orb = new THREE.Mesh(new THREE.SphereGeometry(.11, 8, 8), material(palette.gold, palette.gold, 1.4));
           orb.position.set(foe.position.x, foe.position.y + .88, .1);
-          scene.add(orb);
+          addBolt(orb);
           projectiles.push({mesh: orb, vx: Math.sign(dx) * 3.2, vy: 0, gravity: 0, life: 3, spawnId: foe.userData.spawnId});
           foe.userData.state = 'recovery'; foe.userData.stateTime = .5; foe.userData.cooldown = 1.8;
           status.textContent = 'SENTINEL BOLT // RECOVERY / KEEP MOVING';
         }
       } else if (foe.userData.state === 'recovery') {
         foe.userData.stateTime -= dt;
-        parts.petalL.rotation.z = THREE.MathUtils.damp(parts.petalL.rotation.z, -.42, 10, dt);
-        parts.petalR.rotation.z = THREE.MathUtils.damp(parts.petalR.rotation.z, .42, 10, dt);
         if (foe.userData.stateTime <= 0) { foe.userData.state = 'rest'; status.textContent = 'SENTINEL REST // CENSER LOCKED'; }
       }
     }
-    foe.scale.setScalar(foe.userData.hit > 0 ? 1.12 : 1);
+
     foe.userData.hit = Math.max(0, foe.userData.hit - dt);
   }
   for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -1364,63 +1174,48 @@ function updateEnemyAI(dt, elapsed) {
   }
 }
 
-function addArchitecture() {
-  const back = new THREE.Group();
-  back.position.z = -4;
-  box(back, [24, 12, .5], [0, 5, 0], material(palette.void));
-  for (let x = -10; x <= 10; x += 4) {
-    const pillar = box(back, [1.1, 8.5, .8], [x, 3.8, -.2], material(palette.stone));
-    const capital = box(back, [1.8, .35, 1], [x, 8.1, -.2], material(palette.stoneLight));
-    capital.rotation.z = Math.sin(x) * .08;
-    const window = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 4.4), new THREE.MeshBasicMaterial({color: x % 8 === 0 ? palette.pink : palette.cyan, transparent: true, opacity: .16, side: THREE.DoubleSide}));
-    window.position.set(x, 5.4, -.58);
-    back.add(window);
-    pillar.castShadow = true;
-  }
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(5.5, .18, 8, 64, Math.PI), material(palette.stoneLight, palette.cyan, .08));
-  arch.position.set(0, 2.2, -.7);
-  arch.rotation.z = Math.PI;
-  back.add(arch);
-  scene.add(back);
-
-  const mid = new THREE.Group();
-  mid.position.z = -1.7;
-  for (let x = -9; x <= 9; x += 3) {
-    const chain = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, 4.6, 6), material(palette.stoneLight));
-    chain.position.set(x + Math.sin(x) * .2, 5, 0);
-    mid.add(chain);
-    const bell = new THREE.Mesh(new THREE.ConeGeometry(.28, .38, 10), material(palette.gold, palette.gold, .22));
-    bell.position.set(chain.position.x, 2.65, 0);
-    mid.add(bell);
-  }
-  scene.add(mid);
-  const floor = box(scene, [24, .45, 7], [0, -.45, 0], material(palette.stone));
-  floor.receiveShadow = true;
-  for (let x = -11; x <= 11; x += 1.2) box(scene, [.7, .06, 6], [x, -.2, .2], material(0x1b3c48));
-}
-
 function addParticles() {
-  const count = 260;
+  const count = 180;
   const positions = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) { positions[i * 3] = (Math.random() - .5) * 21; positions[i * 3 + 1] = Math.random() * 9 - .2; positions[i * 3 + 2] = Math.random() * 4 - 3; }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  const points = new THREE.Points(geometry, new THREE.PointsMaterial({color: palette.cyan, size: .035, transparent: true, opacity: .55, blending: THREE.AdditiveBlending}));
+  const points = new THREE.Points(geometry, new THREE.PointsMaterial({color: 0xffe5ac, size: .043, transparent: true, opacity: .65, blending: THREE.AdditiveBlending}));
+  points.renderOrder = 2;
   scene.add(points);
   return points;
+}
+
+let cameraNeedsSnap = true;
+function renderWorld(dt) {
+  const follow = THREE.MathUtils.clamp(1.98 - camera.aspect, .26, 1);
+  const target = heroState.x * follow + pointerX * .3;
+  camera.position.x = cameraNeedsSnap ? target : THREE.MathUtils.damp(camera.position.x,target,6,dt);
+  // A dash or room transition must never move the player's feet off-screen.
+  const halfWidth = (camera.position.z-.48) * Math.tan(camera.fov*Math.PI/360) * camera.aspect;
+  const margin = Math.max(0, halfWidth - 1.95);
+  camera.position.x = THREE.MathUtils.clamp(camera.position.x, heroState.x-margin, heroState.x+margin);
+  camera.position.y = 3.08 - pointerY*.2;
+  camera.rotation.set(0,0,0);
+  cameraNeedsSnap = false;
+  animateScenery(roomDecor,camera,simulationTime);
+  renderer.render(scene,camera);
 }
 
 function resize() {
   if (!renderer || !camera) return;
   const width = root.clientWidth;
   const height = root.clientHeight;
+  if (!width || !height) return;
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
+  camera.fov = THREE.MathUtils.clamp(42 + (1.18-camera.aspect)*19,42,58);
+  cameraNeedsSnap = true;
   camera.updateProjectionMatrix();
 }
 
 async function setup() {
-  simCore = await loadVantaCore();
+  [simCore] = await Promise.all([loadVantaCore(), loadCharacterArt(), loadScenery()]);
   renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true, powerPreference: 'high-performance'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.shadowMap.enabled = true;
@@ -1428,7 +1223,6 @@ async function setup() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(palette.void);
   scene.fog = new THREE.FogExp2(palette.void, .045);
   camera = new THREE.PerspectiveCamera(42, 1, .1, 80);
   camera.position.set(0, 3.1, 13);
@@ -1440,7 +1234,6 @@ async function setup() {
   roomLight.position.set(0, 3, 2); scene.add(roomLight);
   const pink = new THREE.PointLight(palette.pink, 12, 10, 2);
   pink.position.set(5, 2.5, -1); scene.add(pink);
-  addArchitecture();
   buildRoom(roomIndex);
   const particles = addParticles();
   const fallbackHero = makeHero(); hero = fallbackHero; scene.add(hero);
@@ -1456,8 +1249,10 @@ async function setup() {
     const assetStatus = document.querySelector('#depth-asset-status'); if (assetStatus) assetStatus.textContent = 'PILGRIM ASSET: PROVISIONAL RIG';
     status.textContent = `PILGRIM PROVISIONAL RIG // ${simCore.backend}`;
   }
-  attackTrail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({color: 0xbfffe9, transparent: true, opacity: .9, blending: THREE.AdditiveBlending}));
-  attackTrail.visible = false;
+  pilgrimArt = createCharacter('idle', 2.75, 5);
+  scene.add(pilgrimArt);
+  updateCharacterArt();
+  attackTrail = makeSlashArc();
   scene.add(attackTrail);
   updateLabHealth();
   spawnRoomEnemies(roomIndex);
@@ -1505,17 +1300,76 @@ async function setup() {
     target.position.x = heroState.x + distance * direction;
     return true;
   };
+  if (testMode) {
+    window.__vantaTest = {
+      ...(manualTicks && {
+        step(count = 1) {
+          if (!Number.isInteger(count) || count < 0 || count > 36000) throw new RangeError('Invalid tick count');
+          for (let i = 0; i < count && !depthMapOpen && !victoryOverlayOpen && !root.classList.contains('hidden'); i++) simulateTick();
+          return window.__prompt03Metrics;
+        },
+        // Targeted trials share a page but never inherit inputs, cooldowns or progression.
+        resetFixture({roomIndex, x, face}) {
+          resetCampaign();
+          keys.clear();
+          simulationTime = hurtTimer = recoveryTimer = landingPulse = attackElapsed = attackPulse = 0;
+          attackHitTargets.clear();
+          attackCanDamage = false;
+          pilgrimMixer?.stopAllAction();
+          pilgrimActionName = '';
+          moveToRoom(roomIndex, x, 'TEST ROOM');
+          heroState.face = face;
+          hero.position.set(x, 0, .2);
+          publishState();
+        },
+        publishState,
+        render: () => { resize(); renderWorld(0); },
+        artBounds() {
+          const bounds = mesh => {
+            mesh.geometry.computeBoundingBox();
+            const box = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+            const lo = box.min.clone().project(camera), hi = box.max.clone().project(camera);
+            return {left:box.min.x, right:box.max.x, top:box.max.y, z:box.max.z,
+              onscreen:lo.x>=-1 && hi.x<=1 && lo.y>=-1 && hi.y<=1};
+          };
+          scene.updateMatrixWorld();
+          return {
+            hero:bounds(pilgrimArt), feet:pilgrimArt.position.toArray(), pose:pilgrimArt.name,
+            art:pilgrimArt.material.map?.image.src, background:document.querySelector('.depth-landscape').style.backgroundImage,
+            ledges:roomPlatforms.map(({left,right,y,mesh}) => ({left,right,y,bounds:bounds(mesh)})),
+            floor:roomDecor.children.filter(m=>m.name==='bridge').map(bounds),
+            arc:attackTrail.visible ? bounds(attackTrail) : null
+          };
+        }
+      }),
+      state: () => ({...window.__prompt03Metrics}),
+      campaign: () => ({
+        rooms: CAMPAIGN_ROOMS.map(({id, name, region, right, up, down, sealed, boss}) => ({id, name, region, right, up, down, sealed: Boolean(sealed), boss: Boolean(boss)})),
+        gaps: ROOM_GAPS.map(gaps => gaps.map(({left, right, kind}) => ({left, right, kind})))
+      }),
+      saveBytes: () => ({
+        primary: localStorage.getItem(SAVE_KEY),
+        backup: localStorage.getItem(BACKUP_SAVE_KEY),
+        legacy: localStorage.getItem(LEGACY_SAVE_KEY)
+      }),
+      rendererInfo: () => ({
+        memory: {...renderer.info.memory},
+        render: {...renderer.info.render}
+      })
+    };
+  }
   window.addEventListener('resize', resize);
   window.addEventListener('pointermove', event => { pointerX = (event.clientX / window.innerWidth - .5); pointerY = (event.clientY / window.innerHeight - .5); });
   window.addEventListener('keydown', event => {
     if (root.classList.contains('hidden')) return;
     const key = event.key.toLowerCase();
     if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'm', 'e', '`'].includes(key)) event.preventDefault();
-    if (event.repeat && [' ', 'j', 'l', 'shift', 'm'].includes(key)) return;
+    if (event.repeat && (!keys.has(key) || [' ', 'j', 'l', 'shift', 'm'].includes(key))) return;
     if (victoryOverlayOpen) return;
     if (key === 'm') { const map = document.querySelector('#depth-map'); if (map) { depthMapOpen = !depthMapOpen; if (depthMapOpen) keys.clear(); map.classList.toggle('hidden', !depthMapOpen); updateDepthMap(); } return; }
     if (key === '`') { document.querySelector('#depth-debug')?.classList.toggle('hidden'); return; }
     if (depthMapOpen || victoryOverlayOpen) return;
+    if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'e'].includes(key)) waitingAfterFall = false;
     if (key === 'e' && roomIndex === 8 && labProgress.liftOpen && heroState.grounded && Math.abs(heroState.x - 7.25) < 1.35) {
       moveToRoom(20, -8.3, 'BELL LIFT // RISING TO THE SUNKEN SEAL');
       return;
@@ -1534,8 +1388,10 @@ async function setup() {
       return;
     }
     if (key === 'j' && heroState.attackCooldown <= 0 && hurtTimer <= 0 && heroState.dash <= 0 && heroState.dashInvuln <= 0) {
+      attackCount += 1;
       heroState.attack = .42;
       attackElapsed = 0;
+      attackTrail.userData.reach = 0;
       attackCanDamage = true;
       attackMissReported = false;
       attackHitTargets.clear();
@@ -1556,17 +1412,74 @@ async function setup() {
     keys.add(key);
   });
   window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
+  window.addEventListener('blur', () => keys.clear());
   status.textContent = `A/D OR ARROWS MOVE • SPACE JUMP • J STRIKE • L DASH • ${pilgrimAssetStatus} • ${simCore.backend}`;
   initialized = true;
   resize();
-  animateLoop = function animate() {
-    if (root.classList.contains('hidden')) { raf = 0; return; }
-    raf = requestAnimationFrame(animateLoop);
-    const frameDt = Math.min(clock.getDelta(), 1);
-    if (depthMapOpen || victoryOverlayOpen) { renderer.render(scene, camera); return; }
-    simAccumulator += frameDt;
-    let stepCount = 0;
-    while (simAccumulator >= FIXED_DT && stepCount < 240) {
+  function publishState() {
+    updateCharacterArt();
+    const gripPoint = new THREE.Vector3();
+    const bladePoint = new THREE.Vector3();
+    hero.userData.sockets?.grip?.getWorldPosition(gripPoint);
+    blade?.getWorldPosition(bladePoint);
+    const warden = enemies.find(foe => foe.userData.boss);
+    window.__prompt03Metrics = {
+      tick: Math.round(simulationTime / FIXED_DT),
+      vx: heroState.vx, vy: heroState.vy,
+      onBalcony: heroState.onBalcony,
+      hurtTimer, waitingAfterFall, attackCooldown: heroState.attackCooldown,
+      bossDefeated: labProgress.bossDefeated,
+      wardenX: warden?.position.x ?? null,
+      ...(manualTicks && {shots: projectiles.map(({mesh, vx, vy}) => ({x: mesh.position.x, y: mesh.position.y, vx, vy}))}),
+      counterWindow: warden?.userData.counterWindow ?? 0,
+      liftOpen: labProgress.liftOpen,
+      shards: labProgress.shards,
+      ...(testMode && {
+        heroPose: pilgrimArt.name,
+        paintedHero: pilgrimArt.visible && !hero.visible,
+        artX: pilgrimArt.position.x,
+        enemyPoses: enemies.filter(foe => foe.visible).map(foe => foe.userData.visual.name)
+      }),
+      fixedStepHz: 120,
+      simulationTime,
+      controllerX: heroState.x,
+      visualX: pilgrimArt.visible ? pilgrimArt.position.x : hero.position.x,
+      controllerVisualDrift: Math.abs((pilgrimArt.visible ? pilgrimArt.position.x : hero.position.x) - heroState.x),
+      weaponHandSeparation: gripPoint.distanceTo(bladePoint),
+      roomIndex,
+      roomCount: CAMPAIGN_ROOMS.length,
+      roomEntrySide,
+      lastSafeFooting: {...lastSafeFooting},
+      deaths: deathCount,
+      attacks: attackCount,
+      saveRevision,
+      backend: simCore?.backend || null,
+      heroY: heroState.y,
+      grounded: heroState.grounded,
+      maxHp: heroState.maxHp,
+      unclearedGaps: roomGaps.filter(gap => !gap.crossed).length,
+      vitality: heroState.hp,
+      dashCooldown: heroState.dashCooldown,
+      depthComplete,
+      echoStep: labProgress.echoStep,
+      bellRung: labProgress.bellRung,
+      visitedRooms: [...labProgress.visited],
+      face: heroState.face,
+      bladeBaseX: bladePoint.x,
+      bladeTipX: bladeWorldEndpoints().tip.x,
+      bladeBaseY: bladePoint.y,
+      bladeTipY: bladeWorldEndpoints().tip.y,
+      sealX: roomSeal?.position.x ?? null,
+      sealY: roomSeal?.position.y ?? null,
+      sealHp: roomSeal?.userData.hp ?? null,
+      sealVisible: roomSeal?.visible ?? false,
+      walkerHp: enemies.find(foe => foe.userData.type === 'walker')?.userData.hp ?? null,
+      wardenHp: enemies.find(foe => foe.userData.type === 'warden')?.userData.hp ?? null,
+      attackElapsed
+    };
+  }
+
+  function simulateTick() {
     const dt = FIXED_DT;
     const elapsed = simulationTime;
     const parts = hero.userData.parts;
@@ -1591,8 +1504,6 @@ async function setup() {
     }
     const baseGap = gapAt(heroState.x);
     if (heroState.grounded && heroState.y <= 0 && baseGap) {
-      baseGap.falling = true;
-      baseGap.direction = heroState.vx < 0 ? -1 : 1;
       heroState.grounded = false;
       heroState.onBalcony = false;
       heroState.platformY = 0;
@@ -1600,18 +1511,11 @@ async function setup() {
       heroState.jumpPhase = 'Fall';
       status.textContent = `${baseGap.kind.toUpperCase()} // JUMP OR DASH`;
     }
-    if (!heroState.grounded && baseGap && !baseGap.falling) {
-      baseGap.falling = true;
-      baseGap.direction = heroState.vx < 0 ? -1 : 1;
+    // Only the surface under the feet at floor height decides a landing.
+    // Flying over a gap does not commit the player to a fall.
+    if (heroState.y >= 0) {
+      for (const gap of roomGaps) if (heroState.x > gap.right) gap.crossed = true;
     }
-    roomGaps.forEach(gap => {
-      if (gap.falling && heroState.y > .55 && ((gap.direction > 0 && heroState.x > gap.right) || (gap.direction < 0 && heroState.x < gap.left))) {
-        gap.falling = false;
-        gap.crossed = true;
-      } else if (!gap.falling && heroState.y > .55 && heroState.x > gap.right) {
-        gap.crossed = true;
-      }
-    });
     if (heroState.x > 8.7) {
       if (activeRoom.right == null) {
         if (roomIndex === CAMPAIGN_ROOMS.length - 1 && labProgress.bossDefeated) {
@@ -1647,7 +1551,7 @@ async function setup() {
     heroState.dashCooldown = Math.max(0, heroState.dashCooldown - dt);
     heroState.attack = Math.max(0, heroState.attack - dt);
     heroState.attackCooldown = Math.max(0, heroState.attackCooldown - dt);
-    heroState.hitCooldown = Math.max(0, heroState.hitCooldown - dt);
+    heroState.hitCooldown = waitingAfterFall ? dt : Math.max(0, heroState.hitCooldown - dt);
     const standingPlatform = roomPlatforms.find(platform => platform.active && heroState.x >= platform.left && heroState.x <= platform.right);
     if (heroState.grounded && heroState.onBalcony && (!standingPlatform || Math.abs(standingPlatform.y - heroState.platformY) > .02)) {
       heroState.grounded = false; heroState.onBalcony = false; heroState.platformY = 0; heroState.vy = -.1;
@@ -1659,15 +1563,13 @@ async function setup() {
       const landingPlatform = roomPlatforms.find(platform => platform.active && heroState.vy < 0 && previousY >= platform.y && heroState.y <= platform.y && heroState.x >= platform.left && heroState.x <= platform.right);
       if (landingPlatform) {
         heroState.y = landingPlatform.y; heroState.platformY = landingPlatform.y; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = true; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18;
-        roomGaps.forEach(gap => {
-          if (gap.falling && heroState.y > .55) { gap.falling = false; gap.crossed = true; }
-        });
         if (landingPlatform.collapseDelay && landingPlatform.collapseTimer <= 0) { landingPlatform.collapseTimer = landingPlatform.collapseDelay; status.textContent = 'STONE GIVES WAY // MOVE NOW'; }
         const bellX = bellAssembly?.position.x ?? 3.25;
         const bellBalcony = landingPlatform && landingPlatform.y > 1.6 && Math.abs(heroState.x - bellX) < 1.05;
         if (roomIndex === 8 && bellBalcony && labProgress.echoStep && !labProgress.bellRung) {
           labProgress.bellRung = true; labProgress.liftOpen = true; labProgress.memory = true;
-          if (bellAssembly) { bellAssembly.userData.rung = true; bellAssembly.userData.crack.material = material(palette.gold, palette.gold, 1.2); }
+          if (bellAssembly) { bellAssembly.userData.rung = true; bellAssembly.userData.light.material.opacity = 1; }
+          if (eastGrille) eastGrille.visible = false;
           if (liftShaft) liftShaft.visible = true;
           ringBellVisual();
           status.textContent = 'BELL RUNG // EAST PASSAGE UNSEALED';
@@ -1675,8 +1577,8 @@ async function setup() {
           updateDepthMap();
         }
       } else if (heroState.y <= 0) {
-        const fallingGap = roomGaps.find(gap => gap.falling);
-        if (fallingGap || gapAt(heroState.x)) {
+        // Once below the lip a missed jump cannot land by walking out underwater.
+        if (previousY < 0 || gapAt(heroState.x)) {
           if (heroState.y < -1.8) respawnLabHero('VANTA FALLEN');
         } else {
           heroState.y = 0; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = false; heroState.platformY = 0; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18;
@@ -1687,7 +1589,8 @@ async function setup() {
     if (!heroState.grounded && heroState.vy <= 2.2 && heroState.vy >= -2.2) heroState.jumpPhase = 'Apex';
     if (!heroState.grounded && heroState.vy < -2.2) heroState.jumpPhase = 'Fall';
     const unsafeFooting = roomHazards.some(hazard => heroState.x >= hazard.left && heroState.x <= hazard.right && heroState.y < .28);
-    if (heroState.grounded && !gapAt(heroState.x) && !unsafeFooting) {
+    const nearGap = roomGaps.some(gap => heroState.x >= gap.left - .45 && heroState.x <= gap.right + .45);
+    if (heroState.grounded && !nearGap && !unsafeFooting) {
       lastSafeFooting = {x: heroState.x, y: heroState.y};
     }
     landingPulse = Math.max(0, landingPulse - dt);
@@ -1741,8 +1644,9 @@ async function setup() {
     if (optionalRelic) { optionalRelic.rotation.y -= dt * 1.8; optionalRelic.userData.core.position.y = Math.cos(elapsed * 2.6) * .08; }
     hero.rotation.y = heroState.face > 0 ? .16 : -.16;
     if (hero.userData.asset) hero.userData.asset.scale.set(heroState.face > 0 ? .84 : -.84, .84, .84);
-    if (pilgrimMixer) updatePilgrimClips(dt, axis);
-    else {
+    updatePilgrimClips(dt, axis);
+    if (!pilgrimMixer) {
+      hero.scale.x = heroState.face;
       const move = Math.sin(elapsed * 5.2);
       const walking = Boolean(axis) || heroState.dash > 0;
       parts.leftLeg.rotation.x = (walking ? move : Math.sin(elapsed * 1.8) * .08) * .28;
@@ -1763,78 +1667,56 @@ async function setup() {
       attackElapsed += dt;
       const currentBlade = bladeWorldEndpoints();
       if (!bladeSample) bladeSample = currentBlade;
-      if (attackCanDamage && attackElapsed >= .085 && attackElapsed <= .2) strikeTrainingEnemy(bladeSample, currentBlade);
+      if (attackCanDamage && attackElapsed >= .085 && attackElapsed <= .2) {
+        const reach = Math.max(...[bladeSample.tip, currentBlade.tip].map(point => (point.x-heroState.x)*heroState.face));
+        attackTrail.userData.reach = Math.min(2.9, Math.max(attackTrail.userData.reach, reach+.12));
+        strikeTrainingEnemy(bladeSample, currentBlade);
+      }
       bladeSample = {base: currentBlade.base.clone(), tip: currentBlade.tip.clone()};
       if (attackElapsed > .2 && !attackMissReported && attackHitTargets.size === 0) { attackMissReported = true; status.textContent = 'STRIKE MISSED // CLEAN FOLLOW-THROUGH'; }
     }
     if (heroState.attack <= 0) attackCanDamage = false;
-    if (attackTrail) {
-      if (heroState.attack > 0) {
-        const endpoints = bladeWorldEndpoints();
-        attackTrail.geometry.setFromPoints([endpoints.base, endpoints.tip]);
-        attackTrail.visible = true;
-      } else attackTrail.visible = false;
+    attackTrail.visible = Boolean(heroState.attack > 0 && attackCanDamage && attackTrail.userData.reach && attackElapsed < .28);
+    if (attackTrail.visible) {
+      attackTrail.position.set(heroState.x, heroState.y+1.31, .48);
+      attackTrail.scale.set(heroState.face * attackTrail.userData.reach,1.19,1);
+      attackTrail.material.opacity = Math.min(.78,(.28-attackElapsed)*9);
     }
     updateImpactBursts(dt);
-    updateLabHealth();
-    const gripPoint = new THREE.Vector3();
-    const bladePoint = new THREE.Vector3();
-    hero.userData.sockets?.grip?.getWorldPosition(gripPoint);
-    blade?.getWorldPosition(bladePoint);
-    window.__prompt03Metrics = {
-      fixedStepHz: 120,
-      simulationTime,
-      controllerX: heroState.x,
-      visualX: hero.position.x,
-      controllerVisualDrift: Math.abs(hero.position.x - heroState.x),
-      weaponHandSeparation: gripPoint.distanceTo(bladePoint),
-      roomIndex,
-      roomEntrySide,
-      lastSafeFooting: {...lastSafeFooting},
-      heroY: heroState.y,
-      grounded: heroState.grounded,
-      maxHp: heroState.maxHp,
-      unclearedGaps: roomGaps.filter(gap => !gap.crossed).length,
-      vitality: heroState.hp,
-      dashCooldown: heroState.dashCooldown,
-      depthComplete,
-      echoStep: labProgress.echoStep,
-      bellRung: labProgress.bellRung,
-      visitedRooms: [...labProgress.visited],
-      face: heroState.face,
-      bladeBaseX: bladePoint.x,
-      bladeTipX: bladeWorldEndpoints().tip.x,
-      bladeBaseY: bladePoint.y,
-      bladeTipY: bladeWorldEndpoints().tip.y,
-      sealX: roomSeal?.position.x ?? null,
-      sealY: roomSeal?.position.y ?? null,
-      sealHp: roomSeal?.userData.hp ?? null,
-      sealVisible: roomSeal?.visible ?? false,
-      walkerHp: enemies.find(foe => foe.userData.type === 'walker')?.userData.hp ?? null,
-      wardenHp: enemies.find(foe => foe.userData.type === 'warden')?.userData.hp ?? null,
-      attackElapsed
-    };
     updateEnemyAI(dt, elapsed);
     if (heroState.hp <= 0) respawnLabHero('VANTA FALLEN');
-    if (roomSeal?.visible) { roomSeal.rotation.y += dt * 1.2; roomSeal.position.y = 2.2 + Math.sin(elapsed * 2.4) * .16; roomSeal.userData.core.rotation.y -= dt * 2.1; roomSeal.userData.hit = Math.max(0, roomSeal.userData.hit - dt); roomSeal.scale.setScalar(roomSeal.userData.hit > 0 ? 1.15 : 1); }
-    if (roomDecor?.userData.reservoir) {
-      const reservoir = roomDecor.userData.reservoir;
-      reservoir.turbine.rotation.z += dt * (reservoir.drained ? .7 : .12);
-      reservoir.ripples.forEach((ripple, index) => ripple.scale.setScalar(1 + Math.sin(elapsed * 2 + index) * .08));
+    // Combat recoil and respawns can move the controller after posing the model.
+    hero.position.x = heroState.x;
+    hero.position.y = heroState.y;
+    updateLabHealth();
+    if (roomSeal?.visible) {
+      roomSeal.userData.hit = Math.max(0, roomSeal.userData.hit - dt);
+      roomSeal.userData.core.rotation.z = .06 * Math.sin(elapsed*1.8);
+      roomSeal.userData.light.material.opacity = .7 + .15*Math.sin(elapsed*3) + roomSeal.userData.hit;
     }
-    if (passageGate?.visible) { passageGate.userData.ring.rotation.z += dt * 1.4; passageGate.scale.setScalar(1 + Math.sin(elapsed * 3) * .04); }
-    if (liftShaft?.visible) { liftShaft.userData.ring.rotation.z += dt * 1.6; liftShaft.scale.setScalar(1 + Math.sin(elapsed * 4) * .035); }
+    for (const gate of [passageGate, liftShaft]) {
+      if (gate?.visible) gate.userData.light.material.opacity = .75 + .2*Math.sin(elapsed*3);
+    }
     updateBellVisual(dt);
     simulationTime += dt;
-    simAccumulator -= dt;
-    stepCount += 1;
+    publishState();
+  }
+
+  if (manualTicks) return;
+  animateLoop = function animate() {
+    if (root.classList.contains('hidden')) { raf = 0; return; }
+    raf = requestAnimationFrame(animateLoop);
+    const frameDt = Math.min(clock.getDelta(), 1);
+    if (depthMapOpen || victoryOverlayOpen) { renderer.render(scene, camera); return; }
+    simAccumulator += frameDt;
+    let stepCount = 0;
+    while (simAccumulator >= FIXED_DT && stepCount < 240) {
+      simulateTick();
+      simAccumulator -= FIXED_DT;
+      stepCount += 1;
     }
-    const cameraTargetX = THREE.MathUtils.clamp(hero.position.x * .42 + pointerX * .8, -3.6, 3.6);
-    camera.position.x += (cameraTargetX - camera.position.x) * Math.min(1, frameDt * 3.5);
-    camera.position.y += (3.1 - pointerY * .45 - camera.position.y) * Math.min(1, frameDt * 2);
-    camera.lookAt(hero.position.x * .25 + pointerX * .35, 3, 0);
     particles.rotation.y += frameDt * .018;
-    renderer.render(scene, camera);
+    renderWorld(frameDt);
   }
   animateLoop();
 }
@@ -1847,12 +1729,16 @@ export async function openDepthPrototype() {
 
 export async function startCampaign({continueRun = false} = {}) {
   await openDepthPrototype();
+  lastCheckpoint = null;
+  waitingAfterFall = false;
   const saveRecordExists = hasCampaignSaveRecord();
   const restored = continueRun && loadCampaign();
-  if (continueRun && saveRecordExists && !restored) {
+  saveLocked = continueRun && saveRecordExists && !restored;
+  if (saveLocked) {
     victoryOverlayOpen = false;
     root.classList.remove('hidden');
     document.querySelector('#depth-victory')?.classList.add('hidden');
+    if (manualTicks) window.__vantaTest.publishState();
     status.textContent = 'SAVE CORRUPTED // RECOVERY FAILED // BEGIN A NEW DESCENT';
     return false;
   }
@@ -1865,7 +1751,9 @@ export async function startCampaign({continueRun = false} = {}) {
   root.classList.remove('hidden');
   victoryOverlayOpen = depthComplete && !continueRun;
   document.querySelector('#depth-victory')?.classList.toggle('hidden', !victoryOverlayOpen);
-  saveCampaign();
+  // Merely opening Continue must not invalidate the active tab's revision.
+  if (!restored || saveRevision === 0) saveCampaign();
+  if (manualTicks) window.__vantaTest.publishState();
 }
 
 export function closeDepthPrototype() {

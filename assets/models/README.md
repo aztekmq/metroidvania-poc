@@ -1,6 +1,6 @@
 # Pilgrim character asset
 
-`pilgrim.glb` is the local, repeatable Pilgrim character deliverable for Prompts 01 and 02. It is loaded by the Depth Lab from `assets/models/pilgrim.glb` through `GLTFLoader`; `three-room.js` keeps the existing articulated rig as a visible fallback if the GLB cannot load. The current correction pass uses explicit bone-owned mesh sections to avoid the invalid inverse-bind/floor-collapse produced by the first provisional export.
+The painted [Pilgrim and action sheets](../../docs/art-direction.md) are the visible character. `three-room.js` uses the GLB behind the sprite to animate combat sockets and measure blade reach. If the GLB is unavailable an articulated rig supplies those measurements. The artwork and damage recovery remain active in either case.
 
 ## Replacement contract
 

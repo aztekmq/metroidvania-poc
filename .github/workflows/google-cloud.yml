@@ -1,0 +1,84 @@
+name: eov
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Publish the tested main revision to Cloud Run
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: eov-cloud-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  regression:
+    if: vars.EOV_CI_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - name: Restore required cases and confirmed discoveries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash deploy/restore-report.sh
+      - name: Run gameplay, replay, discovery, performance and unit tests
+        run: npm run test:all
+      - name: Retain the evidence and issue index on success or failure
+        if: always() && hashFiles('test-results/latest.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eov-regression
+          path: |
+            test-results/latest.*
+            test-results/runs/full-*/**
+            tests/fixtures/regression-issues.json
+
+  release:
+    needs: regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DEPLOY: ${{ vars.EOV_DEPLOY_ENABLED == 'true' && (github.event_name == 'push' || inputs.deploy) }}
+      PROJECT: ${{ vars.EOV_PROJECT }}
+      REGION: us-central1
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Verify the exact container to be deployed
+        run: bash deploy/verify-image.sh "eov:$GITHUB_SHA"
+      - if: env.DEPLOY == 'true'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          project_id: ${{ vars.EOV_PROJECT }}
+          workload_identity_provider: ${{ vars.EOV_PROVIDER }}
+          service_account: ${{ vars.EOV_DEPLOYER }}
+      - if: env.DEPLOY == 'true'
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+      - name: Verify candidate, switch traffic, and check public URL
+        if: env.DEPLOY == 'true'
+        run: bash deploy/publish.sh

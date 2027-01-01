@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2027-01-01T19:40:16.836Z",
+  "issues": [
+    {
+      "id": "browser.telegraphs.warden-attack-warning-precedes-counter-cue-and-expiry",
+      "severity": "P2",
+      "rule": "focused reproduction for browser.telegraphs.warden-attack-warning-precedes-counter-cue-and-expiry",
+      "subsystem": "replay",
+      "scenario": "focused reproduction for browser.telegraphs.warden-attack-warning-precedes-counter-cue-and-expiry",
+      "status": "open",
+      "firstSeen": "2027-01-01T19:33:27.618Z",
+      "firstRunId": "full-20270101192823624-473198",
+      "occurrenceCount": 2,
+      "linkedTests": [
+        "replay.focused.browser.telegraphs.warden-attack-warning-precedes-counter-cue-and-expiry"
+      ],
+      "lastSeen": "2027-01-01T19:40:16.836Z",
+      "lastRunId": "full-20270101193521758-486242",
+      "environment": {
+        "node": "v22.23.5",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "expected": null,
+      "actual": "keyboard trace unavailable; rerun the focused production-path case",
+      "evidence": {
+        "runId": "full-20270101192823624-473198",
+        "timestamp": "2027-01-01T19:33:27.618Z",
+        "tracePath": null,
+        "replayCommand": "VANTA_CASE=telegraphs npm run test:browser"
+      }
+    },
+    {
+      "id": "campaign.traversal.ordinary-input-stalls",
+      "severity": "P1",
+      "rule": "ordinary player inputs reach the first meaningful campaign milestone",
+      "subsystem": "campaign traversal",
+      "scenario": "fresh campaign with timed movement, jumps, attacks and dash",
+      "status": "open",
+      "firstSeen": "2027-01-01T19:11:49.008Z",
+      "firstRunId": "full-20270101190641710-431215",
+      "occurrenceCount": 6,
+      "linkedTests": [
+        "campaign.traversal.ordinary-input-stalls",
+        "replay.campaign.traversal.ordinary-input-stalls"
+      ],
+      "lastSeen": "2027-01-01T19:40:16.836Z",
+      "lastRunId": "full-20270101193521758-486242",
+      "environment": {
+        "node": "v22.23.5",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "lastObserved": {
+        "roomIndex": 0,
+        "roomEntrySide": "left",
+        "controllerX": 4.749174771333733,
+        "controllerVisualDrift": 0,
+        "weaponHandSeparation": 0,
+        "backend": "C++ WASM",
+        "deaths": 96,
+        "attacks": 25
+      },
+      "expected": "ordinary player inputs reach the first meaningful campaign milestone",
+      "actual": "Replay failed: campaign completion assertion failed at room 5\n\nfalse !== true",
+      "evidence": {
+        "runId": "full-20270101193521758-486242",
+        "timestamp": "2027-01-01T19:40:16.836Z",
+        "tracePath": "test-results/runs/full-20270101193521758-486242/traces/campaign-traversal-ordinary-input-stalls.json",
+        "replayCommand": "npm run test:replay -- test-results/runs/full-20270101193521758-486242/traces/campaign-traversal-ordinary-input-stalls.json"
+      }
+    },
+    {
+      "id": "save.same-campaign.stale-tab-overwrite",
+      "severity": "P0",
+      "rule": "newer same-campaign checkpoints are not overwritten by stale tabs",
+      "subsystem": "save",
+      "scenario": "two tabs write different room checkpoints",
+      "status": "open",
+      "firstSeen": "2027-01-01T19:11:49.008Z",
+      "firstRunId": "full-20270101190641710-431215",
+      "occurrenceCount": 6,
+      "linkedTests": [
+        "save.same-campaign.stale-tab-overwrite",
+        "replay.focused.save.same-campaign.stale-tab-overwrite"
+      ],
+      "lastSeen": "2027-01-01T19:40:16.836Z",
+      "lastRunId": "full-20270101193521758-486242",
+      "environment": {
+        "node": "v22.23.5",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "lastObserved": {},
+      "expected": "newer same-campaign checkpoints are not overwritten by stale tabs",
+      "actual": "stale tab overwrote room 3 with room 1",
+      "evidence": {
+        "runId": "full-20270101193521758-486242",
+        "timestamp": "2027-01-01T19:40:16.836Z",
+        "tracePath": null,
+        "replayCommand": "VANTA_CASE=stale-tab npm run test:browser"
+      }
+    }
+  ]
+}

@@ -13,7 +13,7 @@ is_running() {
   [[ -f "$PID_FILE" ]] || return 1
   local pid
   pid="$(<"$PID_FILE")"
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
   kill -0 "$pid" 2>/dev/null
 }
 
@@ -63,12 +63,23 @@ stop_server() {
   echo "Stopped Echoes of Vanta server (PID $pid)"
 }
 
+server_status() {
+  if ! is_running; then
+    echo "Echoes of Vanta server is not running"
+    return 1
+  fi
+
+  echo "Echoes of Vanta server is running (PID $(<"$PID_FILE"))"
+  echo "Log: $LOG_FILE"
+}
+
 case "${1:-}" in
   start) start_server ;;
   stop) stop_server ;;
   restart) stop_server; start_server ;;
+  status) server_status ;;
   *)
-    echo "Usage: $0 {start|stop|restart}" >&2
+    echo "Usage: $0 {start|stop|restart|status}" >&2
     exit 2
     ;;
 esac

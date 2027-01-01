@@ -1,0 +1,14 @@
+{
+  "reportId": "player-YYYYMMDD-short-description",
+  "build": "git commit or local build identifier",
+  "room": "room name or index",
+  "subsystem": "movement | combat | save | rendering | progression",
+  "scenario": "short reproducible scenario",
+  "expected": "what should happen",
+  "actual": "what happened",
+  "inputs": [
+    {"atMs": 0, "kind": "press", "key": "j"}
+  ],
+  "viewport": {"width": 1280, "height": 720},
+  "evidence": "optional sanitized screenshot or trace path"
+}
