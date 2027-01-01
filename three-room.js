@@ -1,4 +1,5 @@
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+import {GLTFLoader} from 'https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 import {loadVantaCore} from './wasm/core.js';
 
 const root = document.querySelector('#depth-prototype');
@@ -13,23 +14,44 @@ let initialized = false;
 let raf = 0;
 let setupPromise = null;
 let animateLoop = null;
+let pilgrimMixer = null;
+let pilgrimActions = {};
+let pilgrimActionName = '';
+let pilgrimAssetStatus = 'PROVISIONAL RIG';
 let pointerX = 0;
 let pointerY = 0;
 let attackPulse = 0;
 let jumpPulse = 0;
+let attackElapsed = 0;
+let attackMissReported = false;
+const attackHitTargets = new Set();
+let previousFace = 1;
+let landingPulse = 0;
+let turnTimer = 0;
+let hurtTimer = 0;
+let recoveryTimer = 0;
+let attackTrail;
+let bladeSample = null;
+const impactBursts = [];
+let animationState = 'idle';
 let enemy;
 const enemies = [];
 const projectiles = [];
 let roomIndex = 0;
 let roomDecor;
 let roomSeal;
+let passageGate;
 let roomLabel;
 let roomLight;
 const roomSealBroken = [false, false, false];
+let depthComplete = false;
 let simCore;
 const keys = new Set();
-const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, face: 1, dash: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, hp: 3};
+const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, face: 1, dash: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, hp: 3, jumpPhase: 'idle'};
 const clock = new THREE.Clock();
+const FIXED_DT = 1 / 120;
+let simAccumulator = 0;
+let simulationTime = 0;
 
 const palette = {
   void: 0x050914,
@@ -110,24 +132,157 @@ function makeHero() {
   return group;
 }
 
+async function loadPilgrimAsset(fallback) {
+  const loader = new GLTFLoader();
+  const gltf = await new Promise((resolve, reject) => loader.load('assets/models/pilgrim.glb', resolve, undefined, reject));
+  const model = gltf.scene;
+  model.name = 'Pilgrim_GLTF_Rig';
+  const importedBounds = new THREE.Box3().setFromObject(model);
+  model.scale.setScalar(.84);
+  // Blender's bone-parent export carries the authored XY silhouette through
+  // the glTF bone basis. Convert that basis once at the visual root so the
+  // runtime contract is Y-up, +X gameplay-facing and +Z camera-facing.
+  model.rotation.x = Math.PI / 2;
+  model.rotation.y = .16;
+  const floorTop = -.225;
+  model.position.set(0, floorTop + importedBounds.max.z * .84, 0);
+  model.traverse(node => {
+    if (node.isMesh) {
+      node.castShadow = true;
+      node.receiveShadow = true;
+      if (node.name.includes('Visor') || node.name.includes('Sunburst')) {
+        node.material.side = THREE.DoubleSide;
+        node.material.needsUpdate = true;
+      }
+    }
+  });
+  const find = (...names) => names.map(name => model.getObjectByName(name)).find(Boolean) || model;
+  const parts = {
+    leftLeg: find('thigh.L', 'Greave_L_Mesh'), rightLeg: find('thigh.R', 'Greave_R_Mesh'),
+    leftArm: find('upper_arm.L', 'UpperArm_L_Mesh'), rightArm: find('upper_arm.R', 'UpperArm_R_Mesh'),
+    cape: find('mantle.L', 'Mantle_Cloth_Mesh'), mantle: find('mantle.L'), mantleR: find('mantle.R'), shard: find('Sunburst_Brass_Mesh'),
+    torso: find('chest', 'Chest_Plate_Mesh'), helm: find('head', 'Helm_Crest_Mesh'), footL: find('foot.L'), footR: find('foot.R')
+  };
+  const visualRoot = new THREE.Group();
+  visualRoot.name = 'Pilgrim_VisualOrientationRoot';
+  visualRoot.position.set(-1.2, 0, .2);
+  visualRoot.userData.parts = parts;
+  visualRoot.userData.asset = model;
+  visualRoot.userData.sockets = {
+    grip: find('socket_grip'),
+    bladeBase: find('socket_blade_base'),
+    bladeTip: find('socket_blade_tip'),
+    leftFoot: find('socket_left_foot'),
+    rightFoot: find('socket_right_foot')
+  };
+  visualRoot.add(model);
+  const exportedBlade = find('Pale_Blade');
+  if (exportedBlade && exportedBlade !== model) exportedBlade.visible = false;
+  blade = new THREE.Group();
+  const grip = box(blade, [.11, .48, .11], [0, -.2, -.08], material(0x0a101f));
+  grip.rotation.z = -.2;
+  const sword = new THREE.Mesh(new THREE.BoxGeometry(.12, 1.85, .055), material(0xd9f5ea, palette.cyan, .2));
+  sword.position.set(0, .8, -.08);
+  sword.rotation.z = -.2;
+  sword.castShadow = true;
+  blade.add(sword);
+  // The one visible weapon is a child of the exported right-hand grip socket;
+  // it inherits every hand pose instead of being independently positioned.
+  const gripSocket = visualRoot.userData.sockets.grip;
+  (gripSocket || visualRoot).add(blade);
+  blade.position.set(0, 0, 0);
+  blade.rotation.z = -.2;
+  visualRoot.userData.parts.blade = blade;
+  model.userData.parts = parts;
+  pilgrimMixer = new THREE.AnimationMixer(model);
+  pilgrimActions = {};
+  for (const clip of gltf.animations) {
+    const action = pilgrimMixer.clipAction(clip);
+    if (clip.name !== 'Pilgrim_Idle' && clip.name !== 'Pilgrim_Run') { action.loop = THREE.LoopOnce; action.clampWhenFinished = true; }
+    if (clip.name === 'Pilgrim_Slash') action.setDuration(.42);
+    pilgrimActions[clip.name] = action;
+  }
+  pilgrimActionName = '';
+  if (fallback) fallback.visible = false;
+  return visualRoot;
+}
+
+function updatePilgrimClips(dt, axis) {
+  if (!pilgrimMixer) return;
+  const airPhase = heroState.grounded ? '' : heroState.vy > 2.2 ? 'Ascent' : heroState.vy < -2.2 ? 'Fall' : 'Apex';
+  const desired = hurtTimer > 0 ? 'Pilgrim_Hurt' : recoveryTimer > 0 ? 'Pilgrim_Recovery' : heroState.attack > 0 ? 'Pilgrim_Slash' : heroState.dash > 0 ? 'Pilgrim_Dash' : !heroState.grounded ? `Pilgrim_${heroState.jumpPhase || airPhase}` : landingPulse > 0 ? 'Pilgrim_Landing' : turnTimer > 0 ? 'Pilgrim_Turn' : axis ? 'Pilgrim_Run' : 'Pilgrim_Idle';
+  const next = pilgrimActions[desired] ? desired : (desired.includes('Pilgrim_') && desired !== 'Pilgrim_Idle' ? 'Pilgrim_Jump' : desired);
+  if (next !== pilgrimActionName && pilgrimActions[next]) {
+    const previous = pilgrimActions[pilgrimActionName];
+    const current = pilgrimActions[next];
+    if (previous) previous.fadeOut(.08);
+    current.reset().fadeIn(.08).play();
+    pilgrimActionName = next;
+  }
+  const mantleL = hero?.userData.parts?.mantle;
+  const mantleR = hero?.userData.parts?.mantleR;
+  const clothSwing = Math.sin(clock.elapsedTime * 7) * (heroState.dash > 0 ? .16 : axis ? .07 : .025);
+  if (mantleL) mantleL.rotation.z = clothSwing;
+  if (mantleR) mantleR.rotation.z = -clothSwing;
+  if (blade) {
+    const slashProgress = heroState.attack > 0 ? THREE.MathUtils.clamp(attackElapsed / .42, 0, 1) : 0;
+    const rightFacing = heroState.face > 0;
+    const rightAngle = heroState.attack > 0 ? THREE.MathUtils.lerp(-1.05, .92, slashProgress) : .05;
+    orientBladeWorld(rightFacing ? rightAngle : Math.PI - rightAngle);
+    blade.position.set(0, 0, 0);
+  }
+  // Keep the asset on an immutable neutral transform. Foot planting is
+  // authored by the run clip; no cumulative model translation is permitted.
+  if (hero.userData.asset) hero.userData.asset.position.x = 0;
+  turnTimer = Math.max(0, turnTimer - dt);
+  hurtTimer = Math.max(0, hurtTimer - dt);
+  recoveryTimer = Math.max(0, recoveryTimer - dt);
+  pilgrimMixer.update(dt);
+}
+
 function makeTrainingEnemy(type = 'walker', startX = 2.4) {
   const group = new THREE.Group();
   const accent = type === 'sentinel' ? palette.gold : palette.pink;
   const shell = material(type === 'sentinel' ? 0x302d52 : 0x351f45, accent, .12);
+  const dark = material(0x0b101c);
+  const violet = material(0x8b45d6, 0x8b45d6, 1.2);
   const eye = material(accent, accent, 1.4);
-  box(group, [1.15, 1.7, .72], [0, 1.1, 0], shell);
-  const crown = new THREE.Mesh(new THREE.ConeGeometry(.58, 1.05, 5), shell);
-  crown.position.y = 2.4; crown.rotation.y = Math.PI / 4; group.add(crown);
-  box(group, [.72, .12, .06], [0, 2.32, -.4], eye);
-  box(group, [.28, .95, .34], [-.36, .05, 0], shell);
-  box(group, [.28, .95, .34], [.36, .05, 0], shell);
+  const visual = new THREE.Group();
+  const parts = {};
+  if (type === 'walker') {
+    parts.body = box(visual, [1.02, 1.45, .72], [0, 1.05, 0], shell);
+    parts.body.rotation.z = -.12;
+    parts.mask = new THREE.Mesh(new THREE.ConeGeometry(.48, .72, 5), material(0xc7c4d0, 0x291f3d, .12));
+    parts.mask.position.set(.08, 2.16, -.04); parts.mask.rotation.z = -.08; visual.add(parts.mask);
+    parts.cowl = new THREE.Mesh(new THREE.ConeGeometry(.7, 1.1, 6, 1, true), material(0x5a1d3f, palette.pink, .08));
+    parts.cowl.position.set(.08, 1.85, .18); parts.cowl.rotation.z = Math.PI; visual.add(parts.cowl);
+    parts.cage = new THREE.Mesh(new THREE.TorusGeometry(.35, .07, 6, 12), material(0x8d663a, palette.gold, .15));
+    parts.cage.position.set(-.54, 1.75, -.16); visual.add(parts.cage);
+    parts.ember = new THREE.Mesh(new THREE.OctahedronGeometry(.2), violet); parts.ember.position.set(-.54, 1.75, -.22); visual.add(parts.ember);
+    parts.crook = new THREE.Group();
+    box(parts.crook, [.12, 1.55, .12], [0, -.62, 0], material(0x9a7046, palette.gold, .12));
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(.22, .06, 6, 12, Math.PI * 1.25), material(0xc28d55, palette.gold, .15));
+    hook.position.y = -1.38; hook.rotation.z = Math.PI; parts.crook.add(hook); parts.crook.position.set(.62, 1.1, -.18); parts.crook.rotation.z = -.2; visual.add(parts.crook);
+    parts.legL = box(visual, [.28, .8, .35], [-.28, .1, 0], dark); parts.legR = box(visual, [.28, .8, .35], [.28, .1, 0], dark);
+  } else {
+    parts.shroud = new THREE.Mesh(new THREE.ConeGeometry(.62, 1.5, 7, 1, true), material(0xc4d5d0, 0x1b5662, .08));
+    parts.shroud.position.y = 1.15; parts.shroud.rotation.z = Math.PI; visual.add(parts.shroud);
+    parts.slit = box(visual, [.16, .72, .08], [0, 1.95, -.4], violet); parts.slit.rotation.z = .04;
+    parts.petalL = box(visual, [.18, .9, .1], [-.42, 2.05, -.18], shell); parts.petalL.rotation.z = -.42;
+    parts.petalR = box(visual, [.18, .9, .1], [.42, 2.05, -.18], shell); parts.petalR.rotation.z = .42;
+    parts.petalTop = new THREE.Mesh(new THREE.ConeGeometry(.25, .65, 4), shell); parts.petalTop.position.y = 2.65; visual.add(parts.petalTop);
+    parts.chainL = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, 1.3, 6), material(0xa27a40, palette.gold, .1)); parts.chainL.position.set(-.35, .1, .1); visual.add(parts.chainL);
+    parts.chainR = parts.chainL.clone(); parts.chainR.position.x = .35; visual.add(parts.chainR);
+  }
+  group.add(visual);
   const bar = new THREE.Group();
   box(bar, [1.5, .08, .04], [0, 0, 0], material(0x130d1b));
   const fill = box(bar, [1.45, .045, .045], [0, 0, -.03], material(palette.pink, palette.pink, .5));
-  bar.position.set(0, 3.35, 0);
+  bar.position.set(0, type === 'sentinel' ? 3.35 : 3.25, 0);
   group.add(bar);
   const maxHp = type === 'sentinel' ? 4 : 3;
-  group.userData = {type, hp: maxHp, maxHp, bar, fill, hit: 0, cooldown: 0, patrol: startX};
+  bar.visible = false;
+  group.userData = {type, hp: maxHp, maxHp, bar, fill, hit: 0, cooldown: 0, patrol: startX, spawnId: `${type}-room-${roomIndex}`, state: 'rest', stateTime: 0, attackDirection: 1, visual, parts, testStationary: false};
   fill.scale.x = maxHp / 3;
   group.position.set(startX, 0, .2);
   return group;
@@ -143,7 +298,40 @@ function makeRoomSeal() {
   return group;
 }
 
+function makePassageGate(open = false) {
+  const gate = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05, .1, 8, 32), material(palette.gold, palette.gold, .8));
+  const core = new THREE.Mesh(new THREE.CircleGeometry(.82, 24), new THREE.MeshBasicMaterial({color: palette.pink, transparent: true, opacity: .18, side: THREE.DoubleSide}));
+  const beam = box(gate, [.08, 3.2, .08], [0, 0, .1], material(palette.cyan, palette.cyan, 1.4));
+  ring.rotation.y = Math.PI / 2;
+  core.rotation.y = Math.PI / 2;
+  gate.add(ring, core, beam);
+  gate.position.set(8.25, 2.1, .1);
+  gate.visible = open;
+  gate.userData.ring = ring;
+  return gate;
+}
+
+function clearRoomEnemies() {
+  enemies.splice(0).forEach(foe => scene.remove(foe));
+  projectiles.splice(0).forEach(shot => scene.remove(shot.mesh));
+}
+
+function spawnRoomEnemies(index) {
+  clearRoomEnemies();
+  if (index === 0) {
+    enemy = makeTrainingEnemy('walker', 2.6);
+    enemies.push(enemy); scene.add(enemy);
+  } else if (index === 1) {
+    const sentinel = makeTrainingEnemy('sentinel', 4.4);
+    enemies.push(sentinel); scene.add(sentinel);
+  }
+}
+
 function buildRoom(index) {
+  if (hero?.userData?.asset) hero.userData.asset.position.x = 0;
+  bladeSample = null;
+  turnTimer = 0;
   if (roomDecor) scene.remove(roomDecor);
   roomDecor = new THREE.Group();
   roomDecor.position.z = -.4;
@@ -179,16 +367,64 @@ function buildRoom(index) {
   scene.add(roomDecor);
   if (roomSeal) scene.remove(roomSeal);
   roomSeal = makeRoomSeal(); roomSeal.visible = !roomSealBroken[index]; if (roomSealBroken[index]) roomSeal.userData.hp = 0; scene.add(roomSeal);
+  if (passageGate) scene.remove(passageGate);
+  passageGate = index === 2 ? makePassageGate(roomSealBroken[index]) : null;
+  if (passageGate) scene.add(passageGate);
+  if (scene) spawnRoomEnemies(index);
   status.textContent = `${roomLabel} // A/D TRAVERSE // J BREAK SEALS`;
   const label = document.querySelector('.depth-hud strong'); if (label) label.textContent = roomLabel;
 }
 
-function strikeTrainingEnemy() {
-  const candidates = [...enemies, roomSeal].filter(candidate => candidate && candidate.visible && candidate.userData.hp > 0);
+function updateLabHealth() {
+  const holder = document.querySelector('#depth-health-pips');
+  if (!holder) return;
+  holder.innerHTML = [0, 1, 2].map(index => `<span class="health-pip${index < heroState.hp ? '' : ' empty'}"></span>`).join('');
+}
+
+function bladeWorldEndpoints() {
+  if (!blade) return {base: hero.position.clone(), tip: hero.position.clone()};
+  return {base: blade.localToWorld(new THREE.Vector3(0, -.18, -.08)), tip: blade.localToWorld(new THREE.Vector3(0, 1.74, -.08))};
+}
+
+function orientBladeWorld(angle) {
+  if (!blade?.parent) return;
+  const parentQuaternion = new THREE.Quaternion();
+  blade.parent.getWorldQuaternion(parentQuaternion);
+  const worldDirection = new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0);
+  const localDirection = worldDirection.applyQuaternion(parentQuaternion.invert());
+  blade.rotation.set(0, 0, Math.atan2(-localDirection.x, localDirection.y));
+}
+
+function emitImpactBurst(position, color = palette.cyan) {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(.07, 8, 8), material(color, color, 1.8));
+  mesh.position.copy(position);
+  scene.add(mesh);
+  impactBursts.push({mesh, life: .18});
+}
+
+function updateImpactBursts(dt) {
+  for (let i = impactBursts.length - 1; i >= 0; i--) {
+    const burst = impactBursts[i];
+    burst.life -= dt;
+    burst.mesh.scale.setScalar(1 + (0.18 - Math.max(0, burst.life)) * 5);
+    if (burst.life <= 0) { scene.remove(burst.mesh); impactBursts.splice(i, 1); }
+  }
+}
+
+function strikeTrainingEnemy(previous, current) {
+  const minX = Math.min(previous.base.x, previous.tip.x, current.base.x, current.tip.x) - .12;
+  const maxX = Math.max(previous.base.x, previous.tip.x, current.base.x, current.tip.x) + .12;
+  const minY = Math.min(previous.base.y, previous.tip.y, current.base.y, current.tip.y) - .45;
+  const maxY = Math.max(previous.base.y, previous.tip.y, current.base.y, current.tip.y) + .45;
+  const candidates = [...enemies, roomSeal].filter(candidate => {
+    if (!candidate || !candidate.visible || candidate.userData.hp <= 0 || attackHitTargets.has(candidate)) return false;
+    const dx = candidate.position.x - hero.position.x;
+    const targetY = candidate.position.y + 1.2;
+    return simCore.canHit(dx, heroState.face, 2.9) && candidate.position.x >= minX && candidate.position.x <= maxX && targetY >= minY && targetY <= maxY;
+  });
   const target = candidates.sort((a, b) => Math.abs(a.position.x - hero.position.x) - Math.abs(b.position.x - hero.position.x))[0];
-  if (!target) { status.textContent = 'ALL ECHOES BROKEN // COMBAT LOOP COMPLETE'; return; }
-  const dx = target.position.x - hero.position.x;
-  if (!simCore.canHit(dx, heroState.face, 2.9)) { status.textContent = 'STRIKE MISSED // FACE THE ECHO'; return; }
+  if (!target) return false;
+  attackHitTargets.add(target);
   target.userData.hp -= 1;
   target.userData.hit = .24;
   if (target.userData.fill) {
@@ -200,8 +436,18 @@ function strikeTrainingEnemy() {
   }
   if (target.userData.hp <= 0) target.visible = false;
   const label = target.userData.kind === 'seal' ? 'ECHO SEAL' : target.userData.type.toUpperCase();
-  if (target.userData.kind === 'seal' && target.userData.hp <= 0) roomSealBroken[roomIndex] = true;
-  status.textContent = target.userData.hp ? `${label} HIT // ${target.userData.hp} VITALITY REMAINING` : `${label} BROKEN // PASSAGE REVEALED`;
+  if (target.userData.kind === 'seal' && target.userData.hp <= 0) {
+    roomSealBroken[roomIndex] = true;
+    if (roomIndex === 2) {
+      if (passageGate) passageGate.visible = true;
+      status.textContent = 'PASSAGE REVEALED // ENTER THE SUNKEN GATE';
+    }
+  }
+  emitImpactBurst(target.position, target.userData.kind === 'seal' ? palette.gold : palette.cyan);
+  heroState.x = THREE.MathUtils.clamp(heroState.x - heroState.face * .08, -8.8, 8.8);
+  if (target.userData.hp) status.textContent = `${label} HIT // ${target.userData.hp} VITALITY REMAINING`;
+  else if (target.userData.kind !== 'seal' || roomIndex !== 2) status.textContent = `${label} BROKEN // PASSAGE REVEALED`;
+  return true;
 }
 
 function respawnLabHero(reason) {
@@ -211,7 +457,18 @@ function respawnLabHero(reason) {
   heroState.vx = 0;
   heroState.vy = 0;
   heroState.grounded = true;
+  heroState.attack = 0;
+  heroState.attackCooldown = 0;
+  attackHitTargets.clear();
+  attackElapsed = 0;
+  attackTrail.visible = false;
+  hurtTimer = .18;
+  recoveryTimer = .24;
+  if (hero?.userData?.asset) hero.userData.asset.position.x = 0;
+  bladeSample = null;
+  turnTimer = 0;
   projectiles.splice(0).forEach(shot => scene.remove(shot.mesh));
+  updateLabHealth();
   status.textContent = `${reason} // RESPAWNED AT ROOM ANCHOR`;
 }
 
@@ -221,25 +478,62 @@ function updateEnemyAI(dt, elapsed) {
     foe.userData.cooldown = Math.max(0, foe.userData.cooldown - dt);
     const dx = hero.position.x - foe.position.x;
     if (foe.userData.type === 'walker') {
-      const alert = Math.abs(dx) < 6;
-      if (alert) foe.position.x += Math.sign(dx) * 1.05 * dt;
-      else foe.position.x = foe.userData.patrol + Math.sin(elapsed * .7 + foe.userData.patrol) * 1.1;
-      if (Math.abs(dx) < 1.35 && foe.userData.cooldown <= 0) { heroState.x -= Math.sign(dx) * .35; heroState.hp = Math.max(0, heroState.hp - 1); heroState.hitCooldown = .7; foe.userData.cooldown = 1.1; status.textContent = `WALKER CONTACT // VITALITY ${heroState.hp}/3`; }
-    } else if (Math.abs(dx) < 8 && foe.userData.cooldown <= 0) {
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(.11, 8, 8), material(palette.gold, palette.gold, 1.4));
-      orb.position.set(foe.position.x, 1.65, .1);
-      scene.add(orb);
-      projectiles.push({mesh: orb, vx: Math.sign(dx) * 3.2, life: 3});
-      foe.userData.cooldown = 1.8;
-      status.textContent = 'SENTINEL CAST // KEEP MOVING';
+      const parts = foe.userData.parts;
+      if (foe.userData.state === 'rest' && !foe.userData.testStationary && Math.abs(dx) < 6 && foe.userData.cooldown <= 0) {
+        foe.userData.state = 'windup'; foe.userData.stateTime = .45; foe.userData.attackDirection = Math.sign(dx) || 1;
+        status.textContent = 'WALKER WIND-UP // JUMP THE CROOK';
+      } else if (foe.userData.state === 'windup') {
+        foe.userData.stateTime -= dt;
+        parts.crook.rotation.z = -.2 - foe.userData.attackDirection * .7 * (1 - Math.max(0, foe.userData.stateTime) / .45);
+        parts.cage.rotation.z = Math.sin(elapsed * 18) * .08;
+        if (foe.userData.stateTime <= 0) { foe.userData.state = 'lunge'; foe.userData.stateTime = .18; status.textContent = 'WALKER CROOK LUNGE // JUMP CLEAR'; }
+      } else if (foe.userData.state === 'lunge') {
+        foe.position.x += foe.userData.attackDirection * 3.8 * dt;
+        foe.userData.stateTime -= dt;
+        parts.crook.rotation.z = -.2 + foe.userData.attackDirection * .25;
+        if (Math.abs(dx) < 1.25 && heroState.hitCooldown <= 0 && heroState.y < .55) {
+          heroState.x = THREE.MathUtils.clamp(heroState.x + Math.sign(dx) * .22, -8.8, 8.8); heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; heroState.hitCooldown = .7; updateLabHealth(); status.textContent = `WALKER CROOK HIT // VITALITY ${heroState.hp}/3`;
+        }
+        if (foe.userData.stateTime <= 0) { foe.userData.state = 'recovery'; foe.userData.stateTime = .55; status.textContent = 'WALKER RECOVERY // COUNTER NOW'; }
+      } else if (foe.userData.state === 'recovery') {
+        foe.userData.stateTime -= dt;
+        parts.crook.rotation.z = THREE.MathUtils.damp(parts.crook.rotation.z, -.2, 10, dt);
+        if (foe.userData.stateTime <= 0) { foe.userData.state = 'rest'; foe.userData.cooldown = .7; status.textContent = 'WALKER REST // NEXT TELL ARMED'; }
+      } else if (!foe.userData.testStationary) {
+        foe.position.x = foe.userData.patrol + Math.sin(elapsed * .7 + foe.userData.patrol) * .55;
+      }
+    } else {
+      const parts = foe.userData.parts;
+      foe.position.y = .18 + Math.sin(elapsed * 2.2 + foe.userData.patrol) * .12;
+      if (foe.userData.state === 'rest' && Math.abs(dx) < 8 && foe.userData.cooldown <= 0) {
+        foe.userData.state = 'windup'; foe.userData.stateTime = .65; status.textContent = 'SENTINEL PETALS OPEN // EVADE THE AIM';
+      } else if (foe.userData.state === 'windup') {
+        foe.userData.stateTime -= dt;
+        const progress = 1 - Math.max(0, foe.userData.stateTime) / .65;
+        parts.petalL.rotation.z = -.42 - progress * .55;
+        parts.petalR.rotation.z = .42 + progress * .55;
+        parts.petalTop.rotation.z = progress * .2;
+        if (foe.userData.stateTime <= 0) {
+          const orb = new THREE.Mesh(new THREE.SphereGeometry(.11, 8, 8), material(palette.gold, palette.gold, 1.4));
+          orb.position.set(foe.position.x, foe.position.y + .88, .1);
+          scene.add(orb);
+          projectiles.push({mesh: orb, vx: Math.sign(dx) * 3.2, life: 3, spawnId: foe.userData.spawnId});
+          foe.userData.state = 'recovery'; foe.userData.stateTime = .5; foe.userData.cooldown = 1.8;
+          status.textContent = 'SENTINEL BOLT // RECOVERY / KEEP MOVING';
+        }
+      } else if (foe.userData.state === 'recovery') {
+        foe.userData.stateTime -= dt;
+        parts.petalL.rotation.z = THREE.MathUtils.damp(parts.petalL.rotation.z, -.42, 10, dt);
+        parts.petalR.rotation.z = THREE.MathUtils.damp(parts.petalR.rotation.z, .42, 10, dt);
+        if (foe.userData.stateTime <= 0) { foe.userData.state = 'rest'; status.textContent = 'SENTINEL REST // CENSER LOCKED'; }
+      }
     }
-    foe.position.y = Math.sin(elapsed * 2.5 + foe.userData.patrol) * .04;
     foe.scale.setScalar(foe.userData.hit > 0 ? 1.12 : 1);
     foe.userData.hit = Math.max(0, foe.userData.hit - dt);
   }
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const shot = projectiles[i]; shot.life -= dt; shot.mesh.position.x += shot.vx * dt;
-    if (Math.abs(shot.mesh.position.x - hero.position.x) < .35 && Math.abs(shot.mesh.position.y - (hero.position.y + 1.3)) < 1.3) { if (heroState.hitCooldown <= 0) heroState.hp = Math.max(0, heroState.hp - 1); heroState.hitCooldown = .7; status.textContent = `ECHO BOLT HIT // VITALITY ${heroState.hp}/3`; shot.life = 0; }
+    if (Math.abs(shot.mesh.position.x - hero.position.x) < .35 && Math.abs(shot.mesh.position.y - (hero.position.y + 1.3)) < .72) { if (heroState.dash <= 0 && heroState.hitCooldown <= 0) { heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; updateLabHealth(); status.textContent = `ECHO BOLT HIT // VITALITY ${heroState.hp}/3`; } heroState.hitCooldown = .7; shot.life = 0; }
     if (shot.life <= 0) { scene.remove(shot.mesh); projectiles.splice(i, 1); }
   }
 }
@@ -323,32 +617,68 @@ async function setup() {
   addArchitecture();
   buildRoom(roomIndex);
   const particles = addParticles();
-  hero = makeHero(); scene.add(hero);
-  enemy = makeTrainingEnemy('walker', 2.4); enemies.push(enemy); scene.add(enemy);
-  const sentinel = makeTrainingEnemy('sentinel', 5.8); enemies.push(sentinel); scene.add(sentinel);
+  const fallbackHero = makeHero(); hero = fallbackHero; scene.add(hero);
+  try {
+    const loadedHero = await loadPilgrimAsset(fallbackHero);
+    scene.remove(fallbackHero);
+    hero = loadedHero;
+    scene.add(hero);
+    pilgrimAssetStatus = `PILGRIM GLB / ${Object.keys(pilgrimActions).length} CLIPS`;
+    const assetStatus = document.querySelector('#depth-asset-status'); if (assetStatus) assetStatus.textContent = `PILGRIM ASSET: GLB / RIGGED / ${Object.keys(pilgrimActions).length} CLIPS`;
+  } catch (error) {
+    console.warn('Pilgrim GLB unavailable; using articulated in-engine fallback.', error);
+    const assetStatus = document.querySelector('#depth-asset-status'); if (assetStatus) assetStatus.textContent = 'PILGRIM ASSET: PROVISIONAL RIG';
+    status.textContent = `PILGRIM PROVISIONAL RIG // ${simCore.backend}`;
+  }
+  attackTrail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({color: 0xbfffe9, transparent: true, opacity: .9, blending: THREE.AdditiveBlending}));
+  attackTrail.visible = false;
+  scene.add(attackTrail);
+  updateLabHealth();
+  spawnRoomEnemies(roomIndex);
+  window.__prompt04EnterRoom = index => {
+    if (index < 0 || index > 2) return false;
+    roomIndex = index;
+    heroState.x = index === 0 ? -1.2 : -8.3;
+    buildRoom(roomIndex);
+    return true;
+  };
+  window.__prompt03TestStationaryEnemy = (distance = 2.2, direction = 1) => {
+    const target = enemies.find(foe => foe.userData.type === 'walker');
+    if (!target) return false;
+    target.userData.testStationary = true;
+    target.userData.cooldown = 999;
+    target.userData.hp = target.userData.maxHp;
+    target.visible = true;
+    target.position.x = heroState.x + distance * direction;
+    return true;
+  };
   window.addEventListener('resize', resize);
   window.addEventListener('pointermove', event => { pointerX = (event.clientX / window.innerWidth - .5); pointerY = (event.clientY / window.innerHeight - .5); });
   window.addEventListener('keydown', event => {
     if (root.classList.contains('hidden')) return;
     const key = event.key.toLowerCase();
     if ([' ', 'arrowleft', 'arrowright', 'a', 'd', 'j', 'l', 'shift'].includes(key)) event.preventDefault();
-    if (key === 'j' && heroState.attackCooldown <= 0) { heroState.attack = .42; heroState.attackCooldown = .55; attackPulse = .55; strikeTrainingEnemy(); }
-    if ((key === ' ' || key === 'w' || key === 'arrowup') && heroState.grounded) { heroState.vy = 6.4; heroState.grounded = false; jumpPulse = 1; }
+    if (key === 'j' && heroState.attackCooldown <= 0 && hurtTimer <= 0) { heroState.attack = .42; attackElapsed = 0; attackMissReported = false; attackHitTargets.clear(); bladeSample = bladeWorldEndpoints(); heroState.attackCooldown = .55; attackPulse = .55; }
+    if ((key === ' ' || key === 'w' || key === 'arrowup') && heroState.grounded) { heroState.vy = 6.4; heroState.grounded = false; heroState.jumpPhase = 'Takeoff'; jumpPulse = 1; }
     if ((key === 'l' || key === 'shift') && heroState.dash <= 0) heroState.dash = .18;
     keys.add(key);
   });
   window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
-  status.textContent = `A/D OR ARROWS MOVE • SPACE JUMP • J STRIKE • L DASH • ${simCore.backend}`;
+  status.textContent = `A/D OR ARROWS MOVE • SPACE JUMP • J STRIKE • L DASH • ${pilgrimAssetStatus} • ${simCore.backend}`;
   initialized = true;
   resize();
   animateLoop = function animate() {
     if (root.classList.contains('hidden')) { raf = 0; return; }
     raf = requestAnimationFrame(animateLoop);
-    const dt = Math.min(clock.getDelta(), .05);
-    const elapsed = clock.elapsedTime;
+    const frameDt = Math.min(clock.getDelta(), .1);
+    simAccumulator += frameDt;
+    let stepCount = 0;
+    while (simAccumulator >= FIXED_DT && stepCount < 8) {
+    const dt = FIXED_DT;
+    const elapsed = simulationTime;
     const parts = hero.userData.parts;
     const axis = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-    if (axis) heroState.face = axis;
+    if (axis && axis !== heroState.face) { previousFace = heroState.face; heroState.face = axis; turnTimer = .14; }
     const speed = heroState.dash > 0 ? 11 : 4.2;
     heroState.vx = simCore.stepHorizontal(heroState.vx, axis, dt, speed);
     heroState.x += heroState.vx * dt;
@@ -357,37 +687,96 @@ async function setup() {
       if (!roomSealBroken[roomIndex]) { heroState.x = 8.62; status.textContent = `${roomLabel} SEAL SEALED // BREAK IT TO PROCEED`; }
       else { roomIndex += 1; heroState.x = -8.3; buildRoom(roomIndex); }
     }
+    if (roomIndex === 2 && roomSealBroken[2] && passageGate?.visible && heroState.x > 8.7 && !depthComplete) {
+      depthComplete = true;
+      heroState.x = 8.2;
+      status.textContent = 'VANTA DEPTH COMPLETE // MEMORY RESTORED';
+    }
+    if (depthComplete) heroState.x = Math.min(heroState.x, 8.2);
     if (heroState.x < -8.7 && roomIndex > 0) { roomIndex -= 1; heroState.x = 8.3; buildRoom(roomIndex); }
     heroState.dash = Math.max(0, heroState.dash - dt);
     heroState.attack = Math.max(0, heroState.attack - dt);
     heroState.attackCooldown = Math.max(0, heroState.attackCooldown - dt);
     heroState.hitCooldown = Math.max(0, heroState.hitCooldown - dt);
-    if (!heroState.grounded) { heroState.vy = simCore.stepVertical(heroState.vy, -16, dt); heroState.y += heroState.vy * dt; if (heroState.y <= 0) { heroState.y = 0; heroState.vy = 0; heroState.grounded = true; } }
-    hero.position.x = THREE.MathUtils.damp(hero.position.x, heroState.x, 12, dt);
-    hero.position.y = THREE.MathUtils.damp(hero.position.y, heroState.y, 16, dt);
-    hero.scale.x = heroState.face;
-    const move = Math.sin(elapsed * 5.2);
-    const walking = Boolean(axis) || heroState.dash > 0;
-    parts.leftLeg.rotation.x = (walking ? move : Math.sin(elapsed * 1.8) * .08) * .28;
-    parts.rightLeg.rotation.x = -parts.leftLeg.rotation.x;
-    parts.leftArm.rotation.x = -parts.leftLeg.rotation.x * .55;
-    parts.rightArm.rotation.x = parts.leftLeg.rotation.x * .55;
-    parts.cape.rotation.y = Math.sin(elapsed * 1.7) * .08;
-    parts.cape.rotation.z = Math.sin(elapsed * 1.2) * .03;
-    parts.shard.rotation.y += dt * 2.4;
-    parts.shard.scale.y = 1.7 + Math.sin(elapsed * 4) * .15;
-    parts.torso.position.y = 1.65 + (walking ? Math.abs(move) * .035 : Math.sin(elapsed * 2) * .025);
-    parts.helm.rotation.z = heroState.grounded ? Math.sin(elapsed * 2.2) * .018 : -.1 * Math.sign(heroState.vy);
-    attackPulse = Math.max(0, attackPulse - dt * 2.3);
-    blade.rotation.z = -.55 - attackPulse * 2.7;
-    blade.rotation.y = attackPulse * .35;
+    if (!heroState.grounded) {
+      heroState.vy = simCore.stepVertical(heroState.vy, -16, dt);
+      heroState.y += heroState.vy * dt;
+      if (heroState.y <= 0) { heroState.y = 0; heroState.vy = 0; heroState.grounded = true; heroState.jumpPhase = 'Landing'; landingPulse = .18; }
+    }
+    if (!heroState.grounded && heroState.jumpPhase === 'Takeoff' && heroState.vy < 5.2) heroState.jumpPhase = 'Ascent';
+    if (!heroState.grounded && heroState.vy <= 2.2 && heroState.vy >= -2.2) heroState.jumpPhase = 'Apex';
+    if (!heroState.grounded && heroState.vy < -2.2) heroState.jumpPhase = 'Fall';
+    landingPulse = Math.max(0, landingPulse - dt);
+    hero.position.x = heroState.x;
+    hero.position.y = heroState.y;
+    hero.scale.set(1, 1, 1);
+    hero.rotation.y = heroState.face > 0 ? .16 : -.16;
+    if (hero.userData.asset) hero.userData.asset.scale.set(heroState.face > 0 ? .84 : -.84, .84, .84);
+    if (pilgrimMixer) updatePilgrimClips(dt, axis);
+    else {
+      const move = Math.sin(elapsed * 5.2);
+      const walking = Boolean(axis) || heroState.dash > 0;
+      parts.leftLeg.rotation.x = (walking ? move : Math.sin(elapsed * 1.8) * .08) * .28;
+      parts.rightLeg.rotation.x = -parts.leftLeg.rotation.x;
+      parts.leftArm.rotation.x = -parts.leftLeg.rotation.x * .55;
+      parts.rightArm.rotation.x = parts.leftLeg.rotation.x * .55;
+      parts.cape.rotation.y = Math.sin(elapsed * 1.7) * .08;
+      parts.cape.rotation.z = Math.sin(elapsed * 1.2) * .03;
+      parts.shard.rotation.y += dt * 2.4;
+      parts.shard.scale.y = 1.7 + Math.sin(elapsed * 4) * .15;
+      parts.torso.position.y = 1.65 + (walking ? Math.abs(move) * .035 : Math.sin(elapsed * 2) * .025);
+      parts.helm.rotation.z = heroState.grounded ? Math.sin(elapsed * 2.2) * .018 : -.1 * Math.sign(heroState.vy);
+      attackPulse = Math.max(0, attackPulse - dt * 2.3);
+      blade.rotation.z = -.55 - attackPulse * 2.7;
+      blade.rotation.y = attackPulse * .35;
+    }
+    if (heroState.attack > 0) {
+      attackElapsed += dt;
+      const currentBlade = bladeWorldEndpoints();
+      if (!bladeSample) bladeSample = currentBlade;
+      if (attackElapsed >= .085 && attackElapsed <= .2) strikeTrainingEnemy(bladeSample, currentBlade);
+      bladeSample = {base: currentBlade.base.clone(), tip: currentBlade.tip.clone()};
+      if (attackElapsed > .2 && !attackMissReported && attackHitTargets.size === 0) { attackMissReported = true; status.textContent = 'STRIKE MISSED // CLEAN FOLLOW-THROUGH'; }
+    }
+    if (attackTrail) {
+      if (heroState.attack > 0) {
+        const endpoints = bladeWorldEndpoints();
+        attackTrail.geometry.setFromPoints([endpoints.base, endpoints.tip]);
+        attackTrail.visible = true;
+      } else attackTrail.visible = false;
+    }
+    updateImpactBursts(dt);
+    updateLabHealth();
+    const gripPoint = new THREE.Vector3();
+    const bladePoint = new THREE.Vector3();
+    hero.userData.sockets?.grip?.getWorldPosition(gripPoint);
+    blade?.getWorldPosition(bladePoint);
+    window.__prompt03Metrics = {
+      fixedStepHz: 120,
+      controllerX: heroState.x,
+      visualX: hero.position.x,
+      controllerVisualDrift: Math.abs(hero.position.x - heroState.x),
+      weaponHandSeparation: gripPoint.distanceTo(bladePoint),
+      roomIndex,
+      vitality: heroState.hp,
+      face: heroState.face,
+      bladeBaseX: bladePoint.x,
+      bladeTipX: bladeWorldEndpoints().tip.x,
+      walkerHp: enemies.find(foe => foe.userData.type === 'walker')?.userData.hp ?? null,
+      attackElapsed
+    };
     updateEnemyAI(dt, elapsed);
     if (heroState.hp <= 0) respawnLabHero('VANTA FALLEN');
     if (roomSeal?.visible) { roomSeal.rotation.y += dt * 1.2; roomSeal.position.y = 2.2 + Math.sin(elapsed * 2.4) * .16; roomSeal.userData.core.rotation.y -= dt * 2.1; roomSeal.userData.hit = Math.max(0, roomSeal.userData.hit - dt); roomSeal.scale.setScalar(roomSeal.userData.hit > 0 ? 1.15 : 1); }
-    camera.position.x += (pointerX * .8 - camera.position.x) * Math.min(1, dt * 2);
-    camera.position.y += (3.1 - pointerY * .45 - camera.position.y) * Math.min(1, dt * 2);
+    if (passageGate?.visible) { passageGate.userData.ring.rotation.z += dt * 1.4; passageGate.scale.setScalar(1 + Math.sin(elapsed * 3) * .04); }
+    simulationTime += dt;
+    simAccumulator -= dt;
+    stepCount += 1;
+    }
+    camera.position.x += (pointerX * .8 - camera.position.x) * Math.min(1, frameDt * 2);
+    camera.position.y += (3.1 - pointerY * .45 - camera.position.y) * Math.min(1, frameDt * 2);
     camera.lookAt(pointerX * .35, 3, 0);
-    particles.rotation.y += dt * .018;
+    particles.rotation.y += frameDt * .018;
     renderer.render(scene, camera);
   }
   animateLoop();

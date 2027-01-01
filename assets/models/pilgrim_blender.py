@@ -76,10 +76,15 @@ def cylinder(name, radius, depth, location, material, vertices=12):
 
 
 def skin(obj, armature, bone):
-    group = obj.vertex_groups.new(name=bone)
-    group.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
-    modifier = obj.modifiers.new("Pilgrim_Weighted_Armature", "ARMATURE")
-    modifier.object = armature
+    # The first prototype combined world-space mesh offsets with an armature
+    # modifier and produced an invalid inverse bind in glTF. Bone-parent each
+    # authored section instead: it preserves the real 23-bone rig and its
+    # animation tracks while keeping the visible mesh in the authored pose.
+    world = obj.matrix_world.copy()
+    obj.parent = armature
+    obj.parent_type = "BONE"
+    obj.parent_bone = bone
+    obj.matrix_world = world
 
 
 def bone(armature, name, head, tail, parent=None):
@@ -133,19 +138,23 @@ def socket(armature, name, bone_name, location):
     obj.parent = armature
     obj.parent_type = "BONE"
     obj.parent_bone = bone_name
-    obj.location = location
+    # Assign in world space after bone parenting so the exported marker lands
+    # on the authored geometry instead of receiving the bone head twice.
+    obj.matrix_world.translation = Vector(location)
     return obj
 
 
 def action(armature, name, keys):
+    bone_names = [b.name for b in armature.data.bones]
     act = bpy.data.actions.new(name)
     armature.animation_data_create()
     armature.animation_data.action = act
     for frame, pose in keys:
-        for bone_name, rotation in pose.items():
+        for bone_name in bone_names:
             pb = armature.pose.bones.get(bone_name)
             if not pb:
                 continue
+            rotation = pose.get(bone_name, (0, 0, 0))
             pb.rotation_mode = "XYZ"
             pb.rotation_euler = rotation
             pb.keyframe_insert(data_path="rotation_euler", frame=frame)
@@ -160,9 +169,12 @@ def build():
     meshes = []
     meshes.append((plate("Chest_Plate", [(-.62, -.62), (-.48, .62), (0, .82), (.48, .62), (.62, -.62), (.34, -.83), (-.34, -.83)], .5, (0, 1.58, 0), STEEL_MAT), "chest"))
     meshes.append((plate("Helm_Crest", [(-.5, -.36), (-.38, .7), (0, 1.55), (.38, .7), (.5, -.36), (.28, -.68), (-.28, -.68)], .48, (0, 2.78, 0), STEEL_MAT), "head"))
-    meshes.append((plate("Visor", [(-.36, -.06), (-.22, .12), (.36, .06), (.22, -.12)], .06, (0, 2.72, -.28), VISOR_MAT), "head"))
-    meshes.append((plate("Sunburst_Brass", [(-.14, -.28), (0, .34), (.14, -.28), (0, -.45)], .06, (0, 2.48, -.3), BRASS_MAT), "head"))
-    meshes.append((plate("Mantle_Cloth", [(-.86, .65), (-.6, -.85), (-.18, -.64), (0, -.98), (.18, -.64), (.6, -.85), (.86, .65)], .1, (0, 1.1, .34), MANTLE_MAT), "chest"))
+    # The Three.js camera looks from +Z toward the playable plane. Keep the
+    # luminous visor and brass face plate on the camera-facing side.
+    meshes.append((plate("Visor", [(-.36, -.06), (-.22, .12), (.36, .06), (.22, -.12)], .06, (0, 2.72, .28), VISOR_MAT), "head"))
+    meshes.append((plate("Sunburst_Brass", [(-.14, -.28), (0, .34), (.14, -.28), (0, -.45)], .06, (0, 2.48, .3), BRASS_MAT), "head"))
+    meshes.append((plate("Mantle_Cloth_L", [(-.86, .65), (-.6, -.85), (-.18, -.64), (0, -.98)], .1, (-.16, 1.1, .34), MANTLE_MAT), "mantle.L"))
+    meshes.append((plate("Mantle_Cloth_R", [(0, -.98), (.18, -.64), (.6, -.85), (.86, .65)], .1, (.16, 1.1, .34), MANTLE_MAT), "mantle.R"))
     meshes.append((plate("Brocade_Underlayer", [(-.64, .45), (-.46, -.7), (0, -.84), (.46, -.7), (.64, .45)], .12, (0, 1.12, .28), BROCADE_MAT), "spine"))
     for side, s in (("L", -1), ("R", 1)):
         meshes.append((cylinder(f"UpperArm_{side}", .16, .7, (s * .7, 1.78, 0), STEEL_MAT), f"upper_arm.{side}"))
@@ -178,10 +190,19 @@ def build():
         skin(obj, arm, bone_name)
     for name, bone_name, loc in (("socket_grip", "sword_grip", (1.28, .62, -.18)), ("socket_blade_base", "blade_base", (1.33, .88, -.18)), ("socket_blade_tip", "blade_tip", (1.38, 2.45, -.18)), ("socket_left_foot", "foot.L", (-.3, -1.05, 0)), ("socket_right_foot", "foot.R", (.3, -1.05, 0))):
         socket(arm, name, bone_name, loc)
-    action(arm, "Pilgrim_Idle", [(1, {}), (30, {"chest": (0, 0, .025), "mantle.L": (0, .04, -.04), "mantle.R": (0, -.04, .04)}), (60, {})])
-    action(arm, "Pilgrim_Run", [(1, {"thigh.L": (.65, 0, 0), "thigh.R": (-.65, 0, 0), "upper_arm.L": (-.4, 0, 0), "upper_arm.R": (.4, 0, 0)}), (8, {"thigh.L": (-.65, 0, 0), "thigh.R": (.65, 0, 0), "upper_arm.L": (.4, 0, 0), "upper_arm.R": (-.4, 0, 0)}), (16, {"thigh.L": (.65, 0, 0), "thigh.R": (-.65, 0, 0), "upper_arm.L": (-.4, 0, 0), "upper_arm.R": (.4, 0, 0)})])
-    action(arm, "Pilgrim_Slash", [(1, {"chest": (0, .0, -.24), "upper_arm.R": (.0, -.5, -.55), "forearm.R": (.0, -.7, -.8), "blade_base": (.0, 0, -1.0)}), (6, {"chest": (0, .0, .2), "upper_arm.R": (.0, .2, .9), "forearm.R": (.0, .2, 1.1), "blade_base": (.0, .0, 1.4)}), (13, {"chest": (0, .0, -.12), "upper_arm.R": (.0, -.1, -.3), "forearm.R": (.0, -.2, -.5), "blade_base": (.0, 0, -.2)}), (25, {})])
-    action(arm, "Pilgrim_Jump", [(1, {"thigh.L": (-.25, 0, 0), "thigh.R": (-.25, 0, 0), "chest": (-.12, 0, 0)}), (12, {"thigh.L": (-.55, 0, 0), "thigh.R": (-.55, 0, 0), "chest": (-.18, 0, 0)}), (24, {})])
+    action(arm, "Pilgrim_Idle", [(1, {"chest": (0, 0, -.018), "mantle.L": (0, .02, -.03), "mantle.R": (0, -.02, .03)}), (30, {"chest": (0, 0, .028), "mantle.L": (0, .08, -.08), "mantle.R": (0, -.08, .08)}), (60, {"chest": (0, 0, -.018), "mantle.L": (0, .02, -.03), "mantle.R": (0, -.02, .03)})])
+    action(arm, "Pilgrim_Run", [(1, {"pelvis": (0, 0, -.08), "chest": (0, 0, .08), "thigh.L": (.72, 0, 0), "shin.L": (-.28, 0, 0), "foot.L": (.14, 0, 0), "thigh.R": (-.72, 0, 0), "shin.R": (.34, 0, 0), "foot.R": (-.14, 0, 0), "upper_arm.L": (-.52, 0, 0), "forearm.L": (.22, 0, 0), "upper_arm.R": (.52, 0, 0), "forearm.R": (-.22, 0, 0), "mantle.L": (0, .03, -.05), "mantle.R": (0, -.03, .05)}), (8, {"pelvis": (0, 0, .08), "chest": (0, 0, -.08), "thigh.L": (-.72, 0, 0), "shin.L": (.34, 0, 0), "foot.L": (-.14, 0, 0), "thigh.R": (.72, 0, 0), "shin.R": (-.28, 0, 0), "foot.R": (.14, 0, 0), "upper_arm.L": (.52, 0, 0), "forearm.L": (-.22, 0, 0), "upper_arm.R": (-.52, 0, 0), "forearm.R": (.22, 0, 0), "mantle.L": (0, -.03, .05), "mantle.R": (0, .03, -.05)}), (16, {"pelvis": (0, 0, -.08), "chest": (0, 0, .08), "thigh.L": (.72, 0, 0), "shin.L": (-.28, 0, 0), "foot.L": (.14, 0, 0), "thigh.R": (-.72, 0, 0), "shin.R": (.34, 0, 0), "foot.R": (-.14, 0, 0), "upper_arm.L": (-.52, 0, 0), "forearm.L": (.22, 0, 0), "upper_arm.R": (.52, 0, 0), "forearm.R": (-.22, 0, 0), "mantle.L": (0, .03, -.05), "mantle.R": (0, -.03, .05)})])
+    action(arm, "Pilgrim_Slash", [(1, {"pelvis": (0, 0, -.12), "chest": (0, 0, -.34), "upper_arm.R": (0, -.48, -.72), "forearm.R": (0, -.7, -.92), "hand.R": (0, -.1, -.2), "mantle.L": (0, .18, -.18), "mantle.R": (0, -.14, .14)}), (6, {"pelvis": (0, 0, .12), "chest": (0, 0, .25), "upper_arm.R": (0, .12, .75), "forearm.R": (0, .18, 1.15), "hand.R": (0, .08, .2), "mantle.L": (0, -.12, .16), "mantle.R": (0, .1, -.14)}), (13, {"pelvis": (0, 0, .02), "chest": (0, 0, -.08), "upper_arm.R": (0, -.1, -.25), "forearm.R": (0, -.2, -.45), "hand.R": (0, 0, -.08), "mantle.L": (0, .08, -.08), "mantle.R": (0, -.06, .06)}), (25, {"mantle.L": (0, .02, -.03), "mantle.R": (0, -.02, .03)})])
+    action(arm, "Pilgrim_Jump", [(1, {"thigh.L": (-.25, 0, 0), "thigh.R": (-.25, 0, 0), "chest": (-.12, 0, 0), "mantle.L": (0, .08, -.08), "mantle.R": (0, -.08, .08)}), (12, {"thigh.L": (-.55, 0, 0), "thigh.R": (-.55, 0, 0), "shin.L": (.24, 0, 0), "shin.R": (.24, 0, 0), "chest": (-.18, 0, 0)}), (24, {"thigh.L": (-.42, 0, 0), "thigh.R": (-.42, 0, 0), "shin.L": (.12, 0, 0), "shin.R": (.12, 0, 0), "chest": (.08, 0, 0)}), (36, {"thigh.L": (.24, 0, 0), "thigh.R": (.24, 0, 0), "shin.L": (-.18, 0, 0), "shin.R": (-.18, 0, 0), "chest": (.12, 0, 0)})])
+    action(arm, "Pilgrim_Takeoff", [(1, {"pelvis": (0, 0, -.12), "thigh.L": (.3, 0, 0), "thigh.R": (.3, 0, 0), "chest": (-.16, 0, 0)}), (8, {"pelvis": (0, 0, .1), "thigh.L": (-.42, 0, 0), "thigh.R": (-.42, 0, 0), "chest": (-.22, 0, 0)})])
+    action(arm, "Pilgrim_Ascent", [(1, {"thigh.L": (-.48, 0, 0), "thigh.R": (-.48, 0, 0), "shin.L": (.2, 0, 0), "shin.R": (.2, 0, 0), "chest": (-.12, 0, 0)}), (14, {"thigh.L": (-.58, 0, 0), "thigh.R": (-.58, 0, 0), "shin.L": (.34, 0, 0), "shin.R": (.34, 0, 0), "chest": (-.18, 0, 0)})])
+    action(arm, "Pilgrim_Apex", [(1, {"thigh.L": (-.38, 0, 0), "thigh.R": (-.38, 0, 0), "shin.L": (.18, 0, 0), "shin.R": (.18, 0, 0), "chest": (.04, 0, 0)})])
+    action(arm, "Pilgrim_Fall", [(1, {"thigh.L": (.18, 0, 0), "thigh.R": (.18, 0, 0), "shin.L": (-.22, 0, 0), "shin.R": (-.22, 0, 0), "chest": (.14, 0, 0)})])
+    action(arm, "Pilgrim_Landing", [(1, {"pelvis": (0, 0, -.18), "thigh.L": (.35, 0, 0), "thigh.R": (.35, 0, 0), "shin.L": (-.32, 0, 0), "shin.R": (-.32, 0, 0), "chest": (-.12, 0, 0)}), (8, {"pelvis": (0, 0, .08), "thigh.L": (0, 0, 0), "thigh.R": (0, 0, 0), "shin.L": (0, 0, 0), "shin.R": (0, 0, 0), "chest": (0, 0, 0)})])
+    action(arm, "Pilgrim_Dash", [(1, {"pelvis": (0, 0, -.3), "chest": (0, .2, -.35), "thigh.L": (-.2, 0, 0), "thigh.R": (.2, 0, 0), "mantle.L": (0, .3, -.25), "mantle.R": (0, -.3, .25)}), (10, {"pelvis": (0, 0, .1), "chest": (0, -.08, .15), "mantle.L": (0, -.15, .18), "mantle.R": (0, .15, -.18)})])
+    action(arm, "Pilgrim_Turn", [(1, {"pelvis": (0, 0, -.1), "chest": (0, .2, -.16), "mantle.L": (0, .12, -.12), "mantle.R": (0, -.12, .12)}), (8, {"pelvis": (0, 0, .06), "chest": (0, -.2, .16)})])
+    action(arm, "Pilgrim_Hurt", [(1, {"chest": (0, 0, -.3), "head": (0, 0, .12), "upper_arm.L": (0, 0, -.35), "upper_arm.R": (0, 0, .35)}), (10, {"chest": (0, 0, .12)})])
+    action(arm, "Pilgrim_Recovery", [(1, {"pelvis": (0, 0, -.1), "chest": (0, 0, -.12), "mantle.L": (0, .1, -.1), "mantle.R": (0, -.1, .1)}), (14, {"pelvis": (0, 0, .04), "chest": (0, 0, .02)})])
     bpy.context.scene.frame_start = 1
     bpy.context.scene.frame_end = 60
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "assets", "models", "pilgrim_source.blend"))
