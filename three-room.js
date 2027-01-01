@@ -43,6 +43,7 @@ let roomIndex = 0;
 let roomDecor;
 let roomPlatforms = [];
 let roomHazards = [];
+let roomGaps = [];
 let roomBreakables = [];
 let optionalRelic;
 let hazardCooldown = 0;
@@ -113,6 +114,34 @@ const ROOM_DESIGNS = [
   {platforms: [{left:-7.2,right:-4.4,y:1.2},{left:-3.1,right:-.2,y:2.3},{left:.8,right:3.5,y:1.15},{left:4.4,right:7.5,y:2.15}], collapse:[{left:-3.1,right:-.2,y:2.3,collapseDelay:.55}], hazards:[{left:3.6,right:4.3,kind:'memory ash'}], story:'The crypt is a quiet post-boss climb through recovered memories.'},
   {platforms: [{left:-7.3,right:-4.8,y:1.15},{left:-3.6,right:-.8,y:2.25},{left:.3,right:2.8,y:1.25},{left:4.0,right:7.4,y:2.1}], breakable:{x:6.7,y:1.2,width:.85,optionalReward:'warden sigil'}, hazards:[{left:-.6,right:.35,kind:'last tide'}], story:'The Dawn Lift preserves one final hidden witness before escape.'}
 ];
+// The floor is not a guaranteed route. These authored chasms force the player
+// to use the jump/dash verbs in otherwise open rooms instead of holding D.
+const ROOM_GAPS = [
+  [{left:4.1,right:5.9,kind:'flooded chasm'}],
+  [{left:2.2,right:3.8,kind:'sluice gap'}],
+  [{left:5.4,right:7.1,kind:'collapsed vault'}],
+  [{left:-.9,right:.8,kind:'pump shaft'}],
+  [{left:3.5,right:4.9,kind:'moss drop'}],
+  [],
+  [{left:1.0,right:2.6,kind:'choir break'}],
+  [{left:-1.0,right:.8,kind:'nave void'}],
+  [{left:-4.3,right:-2.6,kind:'bell shaft'}],
+  [{left:2.4,right:4.0,kind:'balcony break'}],
+  [{left:-5.6,right:-4.0,kind:'reliquary drop'}],
+  [],
+  [{left:3.0,right:4.6,kind:'reservoir gap'}],
+  [{left:-1.2,right:.4,kind:'turbine shaft'}],
+  [{left:2.4,right:4.0,kind:'pressure trench'}],
+  [{left:-4.8,right:-3.2,kind:'flooded steps'}],
+  [{left:2.6,right:4.0,kind:'clapper trench'}],
+  [],
+  [{left:-1.0,right:.6,kind:'sunken drop'}],
+  [{left:3.0,right:4.5,kind:'tribunal break'}],
+  [],
+  [],
+  [{left:-2.5,right:-1.0,kind:'memory fissure'}],
+  [{left:3.2,right:4.8,kind:'last lift gap'}]
+];
 const roomSealBroken = Array.from({length: CAMPAIGN_ROOMS.length}, () => false);
 let depthComplete = false;
 const labProgress = {visited: Array.from({length: CAMPAIGN_ROOMS.length}, (_, index) => index === 0), shards: 0, collectedShards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), brokenWalls: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), optionalRewards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, bossDefeated: false};
@@ -136,6 +165,7 @@ const palette = {
 };
 
 function currentRoom() { return CAMPAIGN_ROOMS[roomIndex] || CAMPAIGN_ROOMS[0]; }
+function gapAt(x) { return roomGaps.find(gap => x >= gap.left && x <= gap.right); }
 
 function saveCampaign() {
   try {
@@ -145,7 +175,12 @@ function saveCampaign() {
     const mergeArray = (current, saved) => current.map((value, index) => Boolean(value || saved?.[index]));
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       roomIndex,
-      hero: {x: heroState.x, y: heroState.y, hp: heroState.hp},
+      hero: {
+        x: heroState.x,
+        y: heroState.y,
+        hp: heroState.hp,
+        maxHp: Math.max(heroState.maxHp, Number(previous?.hero?.maxHp) || 3)
+      },
       roomSealBroken: roomSealBroken.map((broken, index) => Boolean(broken || previous?.roomSealBroken?.[index])),
       progress: {
         ...labProgress,
@@ -206,11 +241,16 @@ function loadCampaign() {
       bellRung: Boolean(saved.progress.bellRung), liftOpen: Boolean(saved.progress.liftOpen),
       memory: Boolean(saved.progress.memory), bossDefeated: Boolean(saved.progress.bossDefeated)
     });
-    heroState.maxHp = 3 + labProgress.shards;
+    heroState.maxHp = Math.max(3 + labProgress.shards, Number(saved.hero?.maxHp) || 3);
     depthComplete = Boolean(saved.depthComplete);
     heroState.x = Number(saved.hero?.x) || -1.2;
     heroState.y = Number(saved.hero?.y) || 0;
     heroState.hp = THREE.MathUtils.clamp(Number(saved.hero?.hp) || heroState.maxHp, 1, heroState.maxHp);
+    heroState.grounded = heroState.y <= 0;
+    heroState.onBalcony = false;
+    heroState.platformY = 0;
+    heroState.vx = 0;
+    heroState.vy = heroState.grounded ? 0 : 0;
     return true;
   } catch (error) { console.warn('Vanta save is invalid', error); return false; }
 }
@@ -470,7 +510,7 @@ function makeWarden() {
   const fill = box(bar, [2.12, .055, .045], [0, 0, -.03], material(palette.gold, palette.gold, .8));
   bar.position.set(0, 3.75, 0); group.add(bar); bar.visible = true;
   group.position.set(3.2, 0, .15);
-  group.userData = {type: 'warden', hp: 12, maxHp: 12, bar, fill, hit: 0, cooldown: .8, patrol: 3.2, spawnId: 'warden-arena', state: 'rest', stateTime: 0, attackDirection: 1, visual: group, parts: {body, mantle, helm, visor, halo}, testStationary: false, boss: true};
+  group.userData = {type: 'warden', hp: 12, maxHp: 12, bar, fill, hit: 0, cooldown: .8, pattern: 0, patrol: 3.2, spawnId: 'warden-arena', state: 'rest', stateTime: 0, attackDirection: 1, visual: group, parts: {body, mantle, helm, visor, halo}, testStationary: false, boss: true};
   return group;
 }
 
@@ -844,7 +884,17 @@ function buildRoom(index) {
   scene.fog.color.setHex(tint.background);
   addCampaignRoomSet(roomDecor, room);
   const design = ROOM_DESIGNS[index] || ROOM_DESIGNS[0];
-  roomPlatforms = [...(design.platforms || []), ...(design.moving || []), ...(design.collapse || [])].map(platform => ({
+  roomGaps = (ROOM_GAPS[index] || []).map(gap => ({...gap, cleared: false}));
+  roomGaps.forEach(gap => {
+    gap.mesh = box(roomDecor, [gap.right - gap.left, .08, 1.8], [(gap.left + gap.right) / 2, -.16, .42], material(0x070b18, tint.light, .18));
+    const rim = box(roomDecor, [gap.right - gap.left + .08, .035, .08], [(gap.left + gap.right) / 2, -.1, -.05], material(tint.light, tint.light, .55));
+    rim.userData.gap = gap;
+  });
+  const collapsePlatforms = design.collapse || [];
+  const permanentPlatforms = (design.platforms || []).filter(platform => !collapsePlatforms.some(collapse =>
+    Math.abs(collapse.y - platform.y) < .05 && collapse.left === platform.left && collapse.right === platform.right
+  ));
+  roomPlatforms = [...permanentPlatforms, ...(design.moving || []), ...collapsePlatforms].map(platform => ({
     ...platform, baseLeft: platform.left, baseRight: platform.right, active: true, collapseTimer: 0
   }));
   roomPlatforms.forEach(platform => {
@@ -854,7 +904,14 @@ function buildRoom(index) {
   });
   roomHazards = (design.hazards || []).map(hazard => {
     const entry = {...hazard, cooldown: 0};
-    entry.mesh = box(roomDecor, [entry.right - entry.left, .06, 1.45], [(entry.left + entry.right) / 2, .03, .42], material(palette.pink, palette.pink, .7));
+    const hazardColor = /water|flood|reservoir|mist|current|drop|trench|shaft/i.test(entry.kind)
+      ? tint.light
+      : /steam|pressure|flame|impact|tide|masonry/i.test(entry.kind)
+        ? palette.gold
+        : palette.pink;
+    entry.mesh = box(roomDecor, [entry.right - entry.left, .08, 1.45], [(entry.left + entry.right) / 2, .04, .42], material(0x151a2a, hazardColor, .42));
+    const hazardCore = box(roomDecor, [Math.max(.08, entry.right - entry.left - .12), .025, .14], [(entry.left + entry.right) / 2, .1, .42], material(hazardColor, hazardColor, 1.1));
+    hazardCore.userData.hazard = entry;
     entry.mesh.userData.hazard = entry;
     return entry;
   });
@@ -1033,6 +1090,17 @@ function strikeTrainingEnemy(previous, current) {
 }
 
 function respawnLabHero(reason) {
+  const warden = enemies.find(foe => foe.userData.boss);
+  if (warden && !labProgress.bossDefeated) {
+    warden.userData.hp = warden.userData.maxHp;
+    warden.userData.cooldown = .8;
+    warden.userData.pattern = 0;
+    warden.userData.stateTime = 0;
+    warden.position.set(3.2, 0, .15);
+    warden.visible = true;
+    warden.userData.fill.scale.x = 1;
+    projectiles.splice(0).forEach(shot => scene.remove(shot.mesh));
+  }
   heroState.hp = heroState.maxHp;
   heroState.x = -4.8;
   heroState.y = 0;
@@ -1071,13 +1139,28 @@ function updateEnemyAI(dt, elapsed) {
       foe.position.x = THREE.MathUtils.clamp(foe.position.x, -5.4, 5.4);
       if (foe.userData.cooldown <= 0) {
         const direction = Math.sign(hero.position.x - foe.position.x) || 1;
-        for (let shotIndex = 0; shotIndex < phase; shotIndex++) {
-          const orb = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 10), material(shotIndex % 2 ? palette.gold : palette.pink, shotIndex % 2 ? palette.gold : palette.pink, 1.6));
-          orb.position.set(foe.position.x, foe.position.y + 1.75, .1); scene.add(orb);
-          projectiles.push({mesh: orb, vx: direction * 3.4, vy: (shotIndex - (phase - 1) / 2) * .7, gravity: 0, life: 3.2, spawnId: foe.userData.spawnId});
+        const pattern = foe.userData.pattern++ % (phase >= 3 ? 3 : 2);
+        if (pattern === 0) {
+          for (let shotIndex = 0; shotIndex < phase; shotIndex++) {
+            const orb = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 10), material(shotIndex % 2 ? palette.gold : palette.pink, shotIndex % 2 ? palette.gold : palette.pink, 1.6));
+            orb.position.set(foe.position.x, foe.position.y + 1.75, .1); scene.add(orb);
+            projectiles.push({mesh: orb, vx: direction * 3.4, vy: (shotIndex - (phase - 1) / 2) * .7, gravity: 0, life: 3.2, spawnId: foe.userData.spawnId});
+          }
+          status.textContent = `WARDEN PHASE ${phase} // SURVIVE THE TIDE`;
+        } else if (pattern === 1) {
+          const wave = new THREE.Mesh(new THREE.SphereGeometry(.24, 12, 12), material(palette.pink, palette.pink, 1.9));
+          wave.position.set(foe.position.x, .92, .1); scene.add(wave);
+          projectiles.push({mesh: wave, vx: direction * 4.8, vy: 0, gravity: 0, life: 2.6, spawnId: foe.userData.spawnId, groundWave: true});
+          status.textContent = 'TIDE SWEEP // JUMP OR DASH';
+        } else {
+          for (let shotIndex = 0; shotIndex < phase + 1; shotIndex++) {
+            const rain = new THREE.Mesh(new THREE.SphereGeometry(.12, 10, 10), material(palette.gold, palette.gold, 1.8));
+            rain.position.set(hero.position.x + (shotIndex - phase / 2) * 1.05, 4.9, .1); scene.add(rain);
+            projectiles.push({mesh: rain, vx: direction * 1.2, vy: -.6, gravity: -8.5, life: 2.4, spawnId: foe.userData.spawnId});
+          }
+          status.textContent = 'TIDE RAIN // MOVE TO A SAFE LANE';
         }
         foe.userData.cooldown = Math.max(.65, 1.35 - phase * .18);
-        status.textContent = `WARDEN PHASE ${phase} // SURVIVE THE TIDE`;
       }
       if (Math.abs(dx) < 1.1 && Math.abs(heroState.y) < .8 && heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0) {
         heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; heroState.hitCooldown = .75;
@@ -1098,7 +1181,7 @@ function updateEnemyAI(dt, elapsed) {
         foe.userData.stateTime -= dt;
         parts.crook.rotation.z = -.2 + foe.userData.attackDirection * .25;
         if (Math.abs(dx) < 1.25 && heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0 && heroState.y < .55) {
-          heroState.x = THREE.MathUtils.clamp(heroState.x + Math.sign(dx) * .22, -8.8, 8.8); heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; heroState.hitCooldown = .7; updateLabHealth(); status.textContent = `WALKER CROOK HIT // VITALITY ${heroState.hp}/3`;
+          heroState.x = THREE.MathUtils.clamp(heroState.x + Math.sign(dx) * .22, -8.8, 8.8); heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; heroState.hitCooldown = .7; updateLabHealth(); status.textContent = `WALKER CROOK HIT // VITALITY ${heroState.hp}/${heroState.maxHp}`;
         }
         if (foe.userData.stateTime <= 0) { foe.userData.state = 'recovery'; foe.userData.stateTime = .55; status.textContent = 'WALKER RECOVERY // COUNTER NOW'; }
       } else if (foe.userData.state === 'recovery') {
@@ -1139,8 +1222,8 @@ function updateEnemyAI(dt, elapsed) {
   }
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const shot = projectiles[i]; shot.life -= dt; shot.mesh.position.x += shot.vx * dt; shot.mesh.position.y += (shot.vy || 0) * dt; shot.vy = (shot.vy || 0) + (shot.gravity || 0) * dt;
-    if (Math.abs(shot.mesh.position.x - hero.position.x) < .35 && Math.abs(shot.mesh.position.y - (hero.position.y + 1.3)) < .72) { if (heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0) { heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; updateLabHealth(); status.textContent = `ECHO BOLT HIT // VITALITY ${heroState.hp}/3`; } heroState.hitCooldown = .7; shot.life = 0; }
-    if (shot.life <= 0) { scene.remove(shot.mesh); projectiles.splice(i, 1); }
+    if (Math.abs(shot.mesh.position.x - hero.position.x) < .35 && Math.abs(shot.mesh.position.y - (hero.position.y + 1.3)) < .72) { if (heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0) { heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; updateLabHealth(); status.textContent = `ECHO BOLT HIT // VITALITY ${heroState.hp}/${heroState.maxHp}`; } heroState.hitCooldown = .7; shot.life = 0; }
+    if (shot.life <= 0 || shot.mesh.position.y < -.8 || shot.mesh.position.y > 7.5) { scene.remove(shot.mesh); projectiles.splice(i, 1); }
   }
 }
 
@@ -1300,6 +1383,10 @@ async function setup() {
     }
     const room = currentRoom();
     if ((key === 'w' || key === 'arrowup') && heroState.grounded && room.up != null && Math.abs(heroState.x) > 6.2) {
+      if (room.up === 21 && !roomSealBroken[20]) {
+        status.textContent = 'WARDEN GATE SEALED // BREAK THE SUNKEN SEAL';
+        return;
+      }
       moveToRoom(room.up, -8.3, 'VERTICAL PASSAGE');
       return;
     }
@@ -1349,6 +1436,24 @@ async function setup() {
         if (platform.collapseTimer === 0) { platform.active = false; platform.mesh.visible = false; status.textContent = 'STRUCTURE COLLAPSED // FIND ANOTHER ROUTE'; }
       }
     }
+    const baseGap = gapAt(heroState.x);
+    if (heroState.grounded && heroState.y <= 0 && baseGap) {
+      heroState.grounded = false;
+      heroState.onBalcony = false;
+      heroState.platformY = 0;
+      heroState.vy = -.4;
+      heroState.jumpPhase = 'Fall';
+      status.textContent = `${baseGap.kind.toUpperCase()} // JUMP OR DASH`;
+    }
+    roomGaps.forEach(gap => {
+      if (!gap.cleared && heroState.y > .18 && heroState.x > gap.right) gap.cleared = true;
+    });
+    const unclearedGap = roomGaps.find(gap => !gap.cleared && heroState.x > gap.right);
+    if (unclearedGap && heroState.grounded) {
+      heroState.x = unclearedGap.left - .18;
+      heroState.vx = 0;
+      status.textContent = `${unclearedGap.kind.toUpperCase()} // JUMP OR DASH TO CONTINUE`;
+    }
     if (heroState.x > 8.7) {
       if (activeRoom.right == null) {
         if (roomIndex === CAMPAIGN_ROOMS.length - 1 && labProgress.bossDefeated) {
@@ -1396,7 +1501,9 @@ async function setup() {
       if (landingPlatform) {
         heroState.y = landingPlatform.y; heroState.platformY = landingPlatform.y; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = true; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18;
         if (landingPlatform.collapseDelay && landingPlatform.collapseTimer <= 0) { landingPlatform.collapseTimer = landingPlatform.collapseDelay; status.textContent = 'STONE GIVES WAY // MOVE NOW'; }
-        if (roomIndex === 8 && labProgress.echoStep && !labProgress.bellRung) {
+        const bellX = bellAssembly?.position.x ?? 3.25;
+        const bellBalcony = landingPlatform && landingPlatform.y > 1.6 && Math.abs(heroState.x - bellX) < 1.05;
+        if (roomIndex === 8 && bellBalcony && labProgress.echoStep && !labProgress.bellRung) {
           labProgress.bellRung = true; labProgress.liftOpen = true; labProgress.memory = true;
           if (bellAssembly) { bellAssembly.userData.rung = true; bellAssembly.userData.crack.material = material(palette.gold, palette.gold, 1.2); }
           if (liftShaft) liftShaft.visible = true;
@@ -1405,7 +1512,13 @@ async function setup() {
           saveCampaign();
           updateDepthMap();
         }
-      } else if (heroState.y <= 0) { heroState.y = 0; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = false; heroState.platformY = 0; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18; }
+      } else if (heroState.y <= 0) {
+        if (gapAt(heroState.x)) {
+          if (heroState.y < -1.8) respawnLabHero('VANTA FALLEN');
+        } else {
+          heroState.y = 0; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = false; heroState.platformY = 0; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18;
+        }
+      }
     }
     if (!heroState.grounded && heroState.jumpPhase === 'Takeoff' && heroState.vy < 5.2) heroState.jumpPhase = 'Ascent';
     if (!heroState.grounded && heroState.vy <= 2.2 && heroState.vy >= -2.2) heroState.jumpPhase = 'Apex';
@@ -1437,7 +1550,7 @@ async function setup() {
     if (memoryShard && Math.hypot(heroState.x - memoryShard.position.x, heroState.y + 1 - memoryShard.position.y) < .9) {
       labProgress.collectedShards[roomIndex] = true;
       labProgress.shards = labProgress.collectedShards.filter(Boolean).length;
-      heroState.maxHp = 3 + labProgress.shards;
+      heroState.maxHp = Math.max(heroState.maxHp, 3 + labProgress.shards);
       heroState.hp = heroState.maxHp;
       scene.remove(memoryShard);
       memoryShard = null;
@@ -1506,6 +1619,10 @@ async function setup() {
       controllerVisualDrift: Math.abs(hero.position.x - heroState.x),
       weaponHandSeparation: gripPoint.distanceTo(bladePoint),
       roomIndex,
+      heroY: heroState.y,
+      grounded: heroState.grounded,
+      maxHp: heroState.maxHp,
+      unclearedGaps: roomGaps.filter(gap => !gap.cleared).length,
       vitality: heroState.hp,
       dashCooldown: heroState.dashCooldown,
       depthComplete,
