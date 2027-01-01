@@ -41,21 +41,84 @@ const enemies = [];
 const projectiles = [];
 let roomIndex = 0;
 let roomDecor;
+let roomPlatforms = [];
+let roomHazards = [];
+let roomBreakables = [];
+let optionalRelic;
+let hazardCooldown = 0;
 let roomSeal;
 let passageGate;
 let eastGrille;
 let liftShaft;
 let echoClapper;
+let memoryShard;
 let bellAssembly;
 let roomLabel;
 let roomLight;
 let depthMapOpen = false;
-const roomSealBroken = [false, false, false];
+const SAVE_KEY = 'echoes-vanta-save-v1';
+const LEGACY_ROOM_ALIASES = [8, 13, 20];
+const CAMPAIGN_ROOMS = [
+  {id: 0, name: 'FLOODLINE WAKE', region: 'THE FLOODLINE', theme: 'floodline', right: 1, layout: 'wake', reward: 'movement' },
+  {id: 1, name: 'SILT SLUICE', region: 'THE FLOODLINE', theme: 'floodline', right: 2, layout: 'sluice', up: 3, reward: 'hazard' },
+  {id: 2, name: 'ECHO VAULT', region: 'THE FLOODLINE', theme: 'floodline', right: 3, layout: 'vault', up: 4, reward: 'memory' },
+  {id: 3, name: 'BROKEN PUMP', region: 'THE FLOODLINE', theme: 'floodline', right: 4, layout: 'pump', down: 1, reward: 'shortcut' },
+  {id: 4, name: 'MOSS GALLERY', region: 'THE FLOODLINE', theme: 'floodline', right: 5, layout: 'moss', down: 2, reward: 'hidden chamber' },
+  {id: 5, name: 'SUBMERGED GATE', region: 'THE FLOODLINE', theme: 'floodline', right: 6, layout: 'gate', sealed: true, reward: 'choir access' },
+  {id: 6, name: 'CHOIR VESTIBULE', region: 'CHOIR GALLERY', theme: 'choir', right: 7, layout: 'vestibule', reward: 'map' },
+  {id: 7, name: 'CHOIR NAVE', region: 'CHOIR GALLERY', theme: 'choir', right: 8, layout: 'nave', up: 9, reward: 'balcony route' },
+  {id: 8, name: 'CHOIR GALLERY', region: 'CHOIR GALLERY', theme: 'choir', right: 9, layout: 'bell', bell: true, reward: 'bell' },
+  {id: 9, name: 'BELL BALCONY', region: 'CHOIR GALLERY', theme: 'choir', right: 10, layout: 'balcony', down: 7, reward: 'bell return' },
+  {id: 10, name: 'CHOIR RELIQUARY', region: 'CHOIR GALLERY', theme: 'choir', right: 11, layout: 'reliquary', reward: 'memory' },
+  {id: 11, name: 'EAST PASSAGE', region: 'CHOIR GALLERY', theme: 'choir', right: 12, layout: 'passage', sealed: true, reward: 'reservoir access' },
+  {id: 12, name: 'RESERVOIR INTAKE', region: 'BLACK RESERVOIR', theme: 'reservoir', right: 13, layout: 'intake', reward: 'machinery' },
+  {id: 13, name: 'TURBINE HALL', region: 'BLACK RESERVOIR', theme: 'reservoir', right: 14, layout: 'turbine', up: 15, reward: 'dash route' },
+  {id: 14, name: 'PUMPWORKS', region: 'BLACK RESERVOIR', theme: 'reservoir', right: 15, layout: 'pumpworks', up: 16, reward: 'hazard' },
+  {id: 15, name: 'FLOODED STEPS', region: 'BLACK RESERVOIR', theme: 'reservoir', right: 16, layout: 'steps', down: 13, reward: 'vertical route' },
+  {id: 16, name: 'CLAPPER ALCOVE', region: 'BLACK RESERVOIR', theme: 'reservoir', right: 17, layout: 'clapper', down: 14, reward: 'echo step' },
+  {id: 17, name: 'RESERVOIR SLUICE', region: 'BLACK RESERVOIR', theme: 'reservoir', right: 18, layout: 'sluice', sealed: true, reward: 'sunken access' },
+  {id: 18, name: 'SUNKEN ANTECHAMBER', region: 'THE SUNKEN SEAL', theme: 'sunken', right: 19, layout: 'antechamber', up: 20, reward: 'ritual clue' },
+  {id: 19, name: 'TRIBUNAL HALL', region: 'THE SUNKEN SEAL', theme: 'sunken', right: 20, layout: 'tribunal', up: 21, reward: 'boss route' },
+  {id: 20, name: 'THE SUNKEN SEAL', region: 'THE SUNKEN SEAL', theme: 'sunken', right: 21, layout: 'seal', sealed: true, reward: 'warden gate' },
+  {id: 21, name: 'WARDEN ARENA', region: 'THE SUNKEN SEAL', theme: 'sunken', right: 22, layout: 'arena', boss: true, reward: 'victory path' },
+  {id: 22, name: 'MEMORY CRYPT', region: 'THE SUNKEN SEAL', theme: 'sunken', right: 23, layout: 'crypt', reward: 'memory restored' },
+  {id: 23, name: 'DAWN LIFT', region: 'THE SUNKEN SEAL', theme: 'sunken', right: null, layout: 'dawn', reward: 'campaign victory' }
+];
+// Authored gameplay blueprints. These are intentionally explicit per room so
+// room identity is carried by collision, traversal, hazards and secrets, not
+// only by a different background material.
+const ROOM_DESIGNS = [
+  {platforms: [{left:-7.4,right:-4.1,y:1.15},{left:-2.4,right:.4,y:1.65}], hazards:[{left:4.2,right:6.3,kind:'cold water'}], story:'A drowned wake beneath the first flood marker.'},
+  {platforms: [{left:-6.8,right:-3.8,y:1.35},{left:-1.8,right:1.2,y:2.05},{left:3.2,right:6.2,y:1.15}], moving:[{left:-.2,right:2.0,y:2.75,amplitude:1.35,speed:.8,phase:1.1}], hazards:[{left:6.6,right:8.1,kind:'sluice teeth'}], story:'Silt gates pulse with a route above the waterline.'},
+  {platforms: [{left:-6.9,right:-4.2,y:1.2},{left:-2.6,right:.2,y:2.05},{left:2.2,right:5.3,y:1.25}], breakable:{x:6.5,y:1.25,width:1.15,optionalReward:'floodline rune'}, story:'A sealed memory vault hides a route behind cracked masonry.'},
+  {platforms: [{left:-7.6,right:-5.0,y:1.7},{left:-3.9,right:-1.1,y:1.1},{left:1.0,right:3.8,y:2.45},{left:5.0,right:7.4,y:1.2}], collapse:[{left:1.0,right:3.8,y:2.45,collapseDelay:.65}], hazards:[{left:-.7,right:.2,kind:'steam vent'}], story:'The broken pump still remembers its pressure cycle.'},
+  {platforms: [{left:-7.1,right:-4.5,y:1.05},{left:-3.2,right:-.5,y:1.85},{left:.8,right:3.3,y:1.2},{left:4.4,right:7.2,y:2.2}], breakable:{x:-7.9,y:1.5,width:.7,optionalReward:'moss reliquary'}, hazards:[{left:3.5,right:4.1,kind:'thorn water'}], story:'Moss has swallowed a side chapel and its hidden reliquary.'},
+  {platforms: [{left:-6.8,right:-4.1,y:1.3},{left:-2.8,right:.1,y:2.0},{left:1.8,right:4.5,y:1.15},{left:5.2,right:7.8,y:2.25}], hazards:[{left:-1.1,right:-.3,kind:'flood surge'}], story:'The submerged gate is the first passage that demands a blade.'},
+  {platforms: [{left:-7.2,right:-4.2,y:1.1},{left:-2.5,right:.4,y:1.8},{left:2.0,right:4.8,y:1.15},{left:5.5,right:7.6,y:2.1}], moving:[{left:-.5,right:1.6,y:2.8,amplitude:1.1,speed:.55,phase:2.2}], story:'The Choir begins as a vestibule of drowned votive lamps.'},
+  {platforms: [{left:-7.6,right:-5.0,y:1.6},{left:-4.0,right:-1.3,y:2.3},{left:.1,right:2.8,y:1.15},{left:3.8,right:7.2,y:2.0}], collapse:[{left:-4.0,right:-1.3,y:2.3,collapseDelay:.5}], hazards:[{left:2.9,right:3.6,kind:'falling masonry'}], story:'The nave forces a choice between a high aisle and a safe floor.'},
+  {platforms: [{left:-7.2,right:-4.8,y:1.25},{left:-2.7,right:-.1,y:2.05},{left:1.75,right:5.15,y:1.78},{left:5.7,right:7.7,y:1.25}], hazards:[{left:-4.1,right:-3.3,kind:'bell resonance'}], story:'A cracked bell waits above the Gallery, out of reach until Echo Step.'},
+  {platforms: [{left:-7.3,right:-4.5,y:1.15},{left:-3.4,right:-.8,y:2.35},{left:.1,right:2.3,y:1.3},{left:3.2,right:6.5,y:2.0}], moving:[{left:-1.2,right:1.0,y:3.05,amplitude:1.05,speed:.7,phase:.4}], story:'The balcony route makes the bell a physical return objective.'},
+  {platforms: [{left:-7.2,right:-4.8,y:1.35},{left:-3.5,right:-.5,y:1.9},{left:.9,right:3.3,y:1.15},{left:4.3,right:7.3,y:2.4}], breakable:{x:-7.9,y:1.2,width:.75,optionalReward:'choir sigil'}, hazards:[{left:3.4,right:4.1,kind:'hanging bell'}], story:'The Reliquary rewards the player who returns after the bell changes.'},
+  {platforms: [{left:-7.3,right:-4.4,y:1.0},{left:-2.9,right:-.2,y:2.1},{left:1.0,right:3.7,y:1.15},{left:4.7,right:7.8,y:2.2}], collapse:[{left:4.7,right:7.8,y:2.2,collapseDelay:.7}], hazards:[{left:-.4,right:.4,kind:'choir drop'}], story:'The East Passage is a deliberate threshold, not a bell deadlock.'},
+  {platforms: [{left:-7.4,right:-4.5,y:1.25},{left:-3.4,right:-.7,y:2.2},{left:.4,right:3.0,y:1.1},{left:4.0,right:7.2,y:1.85}], hazards:[{left:3.1,right:4.0,kind:'reservoir runoff'}], story:'The intake reveals the machinery beneath Black Reservoir.'},
+  {platforms: [{left:-7.2,right:-4.2,y:1.1},{left:-3.2,right:-.6,y:2.0},{left:.4,right:2.8,y:2.85},{left:4.0,right:7.4,y:1.25}], moving:[{left:.4,right:2.6,y:2.85,amplitude:1.25,speed:.65,phase:1.6}], story:'A turbine hall turns its upper walkway in a slow mechanical orbit.'},
+  {platforms: [{left:-7.4,right:-5.0,y:1.7},{left:-4.1,right:-1.5,y:1.0},{left:-.4,right:2.4,y:2.25},{left:3.3,right:7.3,y:1.2}], collapse:[{left:-7.4,right:-5.0,y:1.7,collapseDelay:.55}], hazards:[{left:2.5,right:3.25,kind:'pressure jet'}], story:'Pumpworks alternates safe stone with vents that punish autopilot.'},
+  {platforms: [{left:-7.2,right:-4.2,y:1.2},{left:-3.5,right:-.4,y:2.45},{left:.6,right:3.0,y:1.25},{left:4.0,right:7.5,y:2.0}], moving:[{left:-3.5,right:-.5,y:2.45,amplitude:1.15,speed:.5,phase:.9}], hazards:[{left:-.3,right:.5,kind:'black water'}], story:'Flooded steps descend toward the exposed clapper.'},
+  {platforms: [{left:-7.4,right:-5.0,y:1.1},{left:-4.1,right:-1.3,y:1.9},{left:.1,right:2.7,y:1.2},{left:3.5,right:7.3,y:2.25}], breakable:{x:-7.8,y:1.35,width:.7,optionalReward:'clapper cache'}, hazards:[{left:2.8,right:3.5,kind:'echo current'}], story:'The clapper alcove is an optional return chamber with a clear reward.'},
+  {platforms: [{left:-7.3,right:-4.5,y:1.4},{left:-3.3,right:-.5,y:2.2},{left:.8,right:3.0,y:1.1},{left:4.0,right:7.4,y:2.0}], collapse:[{left:4.0,right:7.4,y:2.0,collapseDelay:.6}], hazards:[{left:-.4,right:.45,kind:'sluice impact'}], story:'The Reservoir Sluice is the final water gate and the Echo Step threshold.'},
+  {platforms: [{left:-7.5,right:-4.7,y:1.15},{left:-3.5,right:-.8,y:2.35},{left:.2,right:2.8,y:1.25},{left:3.8,right:7.5,y:2.1}], moving:[{left:-3.0,right:-.9,y:2.35,amplitude:1.25,speed:.6,phase:1.4}], hazards:[{left:2.9,right:3.7,kind:'sunken mist'}], story:'The Antechamber drops the player into the tribunal route.'},
+  {platforms: [{left:-7.4,right:-4.8,y:1.35},{left:-3.7,right:-.9,y:2.2},{left:.2,right:2.6,y:1.1},{left:3.7,right:7.3,y:2.5}], breakable:{x:-7.8,y:1.3,width:.75,optionalReward:'tribunal witness'}, collapse:[{left:3.7,right:7.3,y:2.5,collapseDelay:.8}], story:'The Tribunal hides testimony behind a destructible stone witness wall.'},
+  {platforms: [{left:-7.2,right:-4.3,y:1.1},{left:-3.2,right:-.4,y:2.0},{left:.6,right:3.0,y:1.2},{left:4.0,right:7.4,y:2.2}], hazards:[{left:-.5,right:.35,kind:'ritual flame'}], story:'A monumental seal chamber turns the route into a final combat approach.'},
+  {platforms: [{left:-7.5,right:-4.7,y:1.4},{left:-3.6,right:-.6,y:2.1},{left:.2,right:3.2,y:1.2},{left:4.0,right:7.4,y:2.0}], moving:[{left:.2,right:2.7,y:2.85,amplitude:1.0,speed:.45,phase:2.8}], hazards:[{left:-.5,right:.4,kind:'warden tide'}], story:'The Warden arena is a wide combat room with a moving safe lane.'},
+  {platforms: [{left:-7.2,right:-4.4,y:1.2},{left:-3.1,right:-.2,y:2.3},{left:.8,right:3.5,y:1.15},{left:4.4,right:7.5,y:2.15}], collapse:[{left:-3.1,right:-.2,y:2.3,collapseDelay:.55}], hazards:[{left:3.6,right:4.3,kind:'memory ash'}], story:'The crypt is a quiet post-boss climb through recovered memories.'},
+  {platforms: [{left:-7.3,right:-4.8,y:1.15},{left:-3.6,right:-.8,y:2.25},{left:.3,right:2.8,y:1.25},{left:4.0,right:7.4,y:2.1}], breakable:{x:6.7,y:1.2,width:.85,optionalReward:'warden sigil'}, hazards:[{left:-.6,right:.35,kind:'last tide'}], story:'The Dawn Lift preserves one final hidden witness before escape.'}
+];
+const roomSealBroken = Array.from({length: CAMPAIGN_ROOMS.length}, () => false);
 let depthComplete = false;
-const labProgress = {visited: [true, false, false], echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false};
+const labProgress = {visited: Array.from({length: CAMPAIGN_ROOMS.length}, (_, index) => index === 0), shards: 0, collectedShards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), brokenWalls: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), optionalRewards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, bossDefeated: false};
 let simCore;
 const keys = new Set();
-const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, hp: 3, jumpPhase: 'idle'};
+const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'};
 const clock = new THREE.Clock();
 const FIXED_DT = 1 / 120;
 let simAccumulator = 0;
@@ -71,6 +134,96 @@ const palette = {
   robe: 0x351b3d,
   steel: 0x496b77
 };
+
+function currentRoom() { return CAMPAIGN_ROOMS[roomIndex] || CAMPAIGN_ROOMS[0]; }
+
+function saveCampaign() {
+  try {
+    const previous = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    const previousProgress = previous?.progress || {};
+    const mergeFlags = (current, saved) => Boolean(current || saved);
+    const mergeArray = (current, saved) => current.map((value, index) => Boolean(value || saved?.[index]));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      roomIndex,
+      hero: {x: heroState.x, y: heroState.y, hp: heroState.hp},
+      roomSealBroken: roomSealBroken.map((broken, index) => Boolean(broken || previous?.roomSealBroken?.[index])),
+      progress: {
+        ...labProgress,
+        visited: mergeArray(labProgress.visited, previousProgress.visited),
+        collectedShards: mergeArray(labProgress.collectedShards, previousProgress.collectedShards),
+        brokenWalls: mergeArray(labProgress.brokenWalls, previousProgress.brokenWalls),
+        optionalRewards: mergeArray(labProgress.optionalRewards, previousProgress.optionalRewards),
+        shards: Math.max(labProgress.shards, Number(previousProgress.shards) || 0),
+        echoStep: mergeFlags(labProgress.echoStep, previousProgress.echoStep),
+        bellFound: mergeFlags(labProgress.bellFound, previousProgress.bellFound),
+        bellRung: mergeFlags(labProgress.bellRung, previousProgress.bellRung),
+        liftOpen: mergeFlags(labProgress.liftOpen, previousProgress.liftOpen),
+        memory: mergeFlags(labProgress.memory, previousProgress.memory),
+        bossDefeated: mergeFlags(labProgress.bossDefeated, previousProgress.bossDefeated)
+      },
+      depthComplete: mergeFlags(depthComplete, previous?.depthComplete),
+      timestamp: Date.now()
+    }));
+  } catch (error) { console.warn('Vanta save unavailable', error); }
+}
+
+// A player can have the title page open in another browser tab while the
+// campaign is running. Older tabs may emit a stale snapshot after a room
+// transition, so repair only regressions observed through the storage event.
+window.addEventListener('storage', event => {
+  if (event.key !== SAVE_KEY || !event.newValue || !initialized) return;
+  try {
+    const incoming = JSON.parse(event.newValue);
+    const incomingProgress = incoming.progress || {};
+    const currentIsAhead =
+      (depthComplete && !incoming.depthComplete) ||
+      (labProgress.bossDefeated && !incomingProgress.bossDefeated) ||
+      (labProgress.shards > (Number(incomingProgress.shards) || 0)) ||
+      (labProgress.bellRung && !incomingProgress.bellRung) ||
+      (labProgress.echoStep && !incomingProgress.echoStep);
+    if (currentIsAhead) saveCampaign();
+  } catch {}
+});
+
+function loadCampaign() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (!saved || !Array.isArray(saved.roomSealBroken) || !saved.progress) return false;
+    roomIndex = THREE.MathUtils.clamp(Number(saved.roomIndex) || 0, 0, CAMPAIGN_ROOMS.length - 1);
+    roomSealBroken.fill(false);
+    saved.roomSealBroken.slice(0, roomSealBroken.length).forEach((broken, index) => { roomSealBroken[index] = Boolean(broken); });
+    labProgress.visited.fill(false);
+    saved.progress.visited?.slice(0, labProgress.visited.length).forEach((visited, index) => { labProgress.visited[index] = Boolean(visited); });
+    labProgress.collectedShards.fill(false);
+    saved.progress.collectedShards?.slice(0, labProgress.collectedShards.length).forEach((collected, index) => { labProgress.collectedShards[index] = Boolean(collected); });
+    labProgress.brokenWalls.fill(false);
+    saved.progress.brokenWalls?.slice(0, labProgress.brokenWalls.length).forEach((broken, index) => { labProgress.brokenWalls[index] = Boolean(broken); });
+    labProgress.optionalRewards.fill(false);
+    saved.progress.optionalRewards?.slice(0, labProgress.optionalRewards.length).forEach((collected, index) => { labProgress.optionalRewards[index] = Boolean(collected); });
+    Object.assign(labProgress, {
+      shards: Number(saved.progress.shards) || labProgress.collectedShards.filter(Boolean).length,
+      echoStep: Boolean(saved.progress.echoStep), bellFound: Boolean(saved.progress.bellFound),
+      bellRung: Boolean(saved.progress.bellRung), liftOpen: Boolean(saved.progress.liftOpen),
+      memory: Boolean(saved.progress.memory), bossDefeated: Boolean(saved.progress.bossDefeated)
+    });
+    heroState.maxHp = 3 + labProgress.shards;
+    depthComplete = Boolean(saved.depthComplete);
+    heroState.x = Number(saved.hero?.x) || -1.2;
+    heroState.y = Number(saved.hero?.y) || 0;
+    heroState.hp = THREE.MathUtils.clamp(Number(saved.hero?.hp) || heroState.maxHp, 1, heroState.maxHp);
+    return true;
+  } catch (error) { console.warn('Vanta save is invalid', error); return false; }
+}
+
+function clearCampaignSave() { try { localStorage.removeItem(SAVE_KEY); } catch {} }
+
+function regionTint(room) {
+  if (room.theme === 'floodline') return {light: palette.cyan, background: palette.void, intensity: 11};
+  if (room.theme === 'choir') return {light: palette.pink, background: 0x0c1020, intensity: 14};
+  return room.theme === 'reservoir'
+    ? {light: 0x78e7a9, background: 0x06130f, intensity: 15}
+    : {light: palette.gold, background: 0x100c16, intensity: 18};
+}
 
 function material(color, emissive = 0x000000, intensity = 0) {
   return new THREE.MeshStandardMaterial({color, emissive, emissiveIntensity: intensity, roughness: .72, metalness: .28});
@@ -296,6 +449,31 @@ function makeTrainingEnemy(type = 'walker', startX = 2.4) {
   return group;
 }
 
+function makeWarden() {
+  const group = new THREE.Group();
+  const shell = material(0x493958, palette.gold, .2);
+  const metal = material(0x765b48, palette.gold, .3);
+  const glow = material(palette.cyan, palette.cyan, 1.5);
+  const body = box(group, [1.55, 2.35, .9], [0, 1.35, 0], shell);
+  body.rotation.z = -.04;
+  const mantle = new THREE.Mesh(new THREE.ConeGeometry(1.35, 1.8, 6, 1, true), material(0x24182e, palette.pink, .08));
+  mantle.position.set(0, .72, .12); mantle.rotation.z = Math.PI; mantle.scale.z = .7; group.add(mantle);
+  const helm = new THREE.Mesh(new THREE.ConeGeometry(.72, 1.2, 6), metal);
+  helm.position.set(0, 3.05, 0); group.add(helm);
+  const visor = box(group, [.82, .16, .1], [0, 2.94, -.66], glow);
+  const armL = box(group, [.35, 1.6, .38], [-1.03, 1.55, 0], metal); armL.rotation.z = -.22;
+  const armR = box(group, [.35, 1.6, .38], [1.03, 1.55, 0], metal); armR.rotation.z = .22;
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(1.25, .08, 8, 32), material(palette.gold, palette.gold, .8));
+  halo.position.set(0, 2.2, -.4); halo.rotation.x = Math.PI / 2; group.add(halo);
+  const bar = new THREE.Group();
+  box(bar, [2.2, .1, .04], [0, 0, 0], material(0x130d1b));
+  const fill = box(bar, [2.12, .055, .045], [0, 0, -.03], material(palette.gold, palette.gold, .8));
+  bar.position.set(0, 3.75, 0); group.add(bar); bar.visible = true;
+  group.position.set(3.2, 0, .15);
+  group.userData = {type: 'warden', hp: 12, maxHp: 12, bar, fill, hit: 0, cooldown: .8, patrol: 3.2, spawnId: 'warden-arena', state: 'rest', stateTime: 0, attackDirection: 1, visual: group, parts: {body, mantle, helm, visor, halo}, testStationary: false, boss: true};
+  return group;
+}
+
 function makeRoomSeal() {
   const group = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.TorusGeometry(.72, .1, 8, 32), material(palette.gold, palette.gold, .6));
@@ -343,6 +521,15 @@ function makeEchoClapper() {
   return relic;
 }
 
+function makeMemoryShard() {
+  const relic = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(.28, 1), material(palette.gold, palette.gold, 1.6));
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(.48, .025, 6, 24), material(palette.cyan, palette.cyan, 1.2));
+  halo.rotation.x = Math.PI / 2; relic.add(core, halo);
+  relic.userData.core = core;
+  return relic;
+}
+
 function ringBellVisual() {
   if (!bellAssembly) return;
   bellWarmPulse = 1.8;
@@ -377,14 +564,18 @@ function updateBellVisual(dt) {
 function updateDepthMap() {
   const map = document.querySelector('#depth-map');
   if (!map) return;
-  map.querySelector('[data-map-room]')?.replaceChildren(document.createTextNode(roomLabel));
-  map.querySelector('[data-map-progress]')?.replaceChildren(document.createTextNode(`${labProgress.echoStep ? 'ECHO STEP' : 'UNKNOWN RELIC'} / ${labProgress.bellRung ? 'BELL RUNG' : 'BELL SILENT'}`));
-  map.querySelector('[data-map-seals]')?.replaceChildren(document.createTextNode(roomSealBroken.map((broken, index) => `${index + 1}:${broken ? 'OPEN' : 'SEALED'}`).join('  ')));
+  const room = currentRoom();
+  map.querySelector('[data-map-room]')?.replaceChildren(document.createTextNode(`${room.region} / ${room.name}`));
+  map.querySelector('[data-map-progress]')?.replaceChildren(document.createTextNode(`${labProgress.shards}/3 MEMORY / ${labProgress.echoStep ? 'ECHO STEP' : 'UNKNOWN RELIC'} / ${labProgress.bellRung ? 'BELL RUNG' : 'BELL SILENT'}`));
+  const gatewayRooms = [5, 11, 17, 20];
+  map.querySelector('[data-map-seals]')?.replaceChildren(document.createTextNode(gatewayRooms.map(index => `${index + 1}:${roomSealBroken[index] ? 'OPEN' : 'SEALED'}`).join('  ')));
+  const regionStarts = [0, 6, 12, 18];
   map.querySelectorAll('[data-map-node]').forEach(node => {
     const index = Number(node.dataset.mapNode);
-    const labRoom = index === 0 ? null : index - 1;
-    const visited = index === 0 || Boolean(labProgress.visited[labRoom]);
-    node.classList.toggle('current', labRoom === roomIndex);
+    const labRoom = regionStarts[index] ?? 0;
+    const region = CAMPAIGN_ROOMS[labRoom]?.region;
+    const visited = labProgress.visited.slice(labRoom, labRoom + 6).some(Boolean);
+    node.classList.toggle('current', region === room.region);
     node.classList.toggle('visited', visited);
     node.classList.toggle('unknown', !visited);
   });
@@ -397,13 +588,117 @@ function clearRoomEnemies() {
 
 function spawnRoomEnemies(index) {
   clearRoomEnemies();
-  if (index === 0) {
+  const room = CAMPAIGN_ROOMS[index];
+  if (!room || room.reward === 'movement' || room.layout === 'dawn') return;
+  if (room.boss) {
+    if (labProgress.bossDefeated) return;
+    enemy = makeWarden();
+    enemies.push(enemy); scene.add(enemy);
+    return;
+  }
+  if (['floodline', 'choir'].includes(room.theme) && index % 2 === 0) {
     enemy = makeTrainingEnemy('walker', 2.6);
     enemies.push(enemy); scene.add(enemy);
-  } else if (index === 1) {
+  }
+  if (['reservoir', 'sunken'].includes(room.theme) && index % 2 === 1) {
     const sentinel = makeTrainingEnemy('sentinel', 4.4);
     enemies.push(sentinel); scene.add(sentinel);
   }
+  if (room.layout === 'arena') {
+    enemy = makeWarden();
+    enemies.push(enemy); scene.add(enemy);
+  }
+}
+
+function addCampaignRoomSet(parent, room) {
+  const accent = room.theme === 'floodline' ? palette.cyan : room.theme === 'choir' ? palette.pink : room.theme === 'reservoir' ? 0x78e7a9 : palette.gold;
+  const darkStone = material(room.theme === 'sunken' ? 0x39243f : 0x13283b, accent, .08);
+  if (room.theme === 'floodline') {
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(18, .8), new THREE.MeshBasicMaterial({color: 0x155e6e, transparent: true, opacity: .3, side: THREE.DoubleSide}));
+    water.position.set(0, .08, .55); water.rotation.x = -Math.PI / 2; parent.add(water);
+    for (let x = -7; x <= 7; x += 2.8) {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(1.25 + (room.id % 3) * .12, .08, 6, 20, Math.PI), material(0x1e5361, accent, .18));
+      arch.position.set(x, 2.35 + (room.id % 2) * .3, -1.1); arch.rotation.z = Math.PI; parent.add(arch);
+      const drip = box(parent, [.06, .75 + (room.id % 4) * .12, .06], [x + .35, 4.9, -.9], material(accent, accent, .45));
+      drip.rotation.z = Math.sin(x + room.id) * .2;
+    }
+    const layouts = {wake: [-5.8, 0, 5.8], sluice: [-6.2, -1.4, 4.4], vault: [-4.8, 2.2, 6.4], pump: [-6.4, -2.8, 2.8], moss: [-5.5, 1.1, 5.4], gate: [-6.8, -1, 6.8]};
+    for (const x of layouts[room.layout] || []) {
+      const ruin = box(parent, [.7 + (room.id % 2) * .25, 1.3 + (room.id % 3) * .35, .6], [x, .65, -.55], darkStone);
+      ruin.rotation.z = Math.sin(x * 2) * .09;
+    }
+  } else if (room.theme === 'choir') {
+    if (room.id === 8 || room.id === 9) addChoirGallerySet(parent);
+    else {
+      for (let x = -7.5; x <= 7.5; x += 3.75) {
+        const window = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 3.6), new THREE.MeshBasicMaterial({color: x % 2 ? palette.cyan : palette.pink, transparent: true, opacity: .18, side: THREE.DoubleSide}));
+        window.position.set(x, 4.5 + (room.id % 2) * .35, -1.1); parent.add(window);
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(1.1, .07, 6, 24, Math.PI), material(0x6e506a, accent, .2));
+        rib.position.set(x, 3.05, -.9); rib.rotation.z = Math.PI; parent.add(rib);
+      }
+      box(parent, [5.2, .22, 1.1], [room.id % 2 ? 2.6 : -2.8, 1.52, -.4], darkStone);
+    }
+    if (room.id === 9) { box(parent, [3.3, .18, 1.1], [3.45, 1.78, -.35], darkStone); for (const x of [2.1, 3.45, 4.8]) box(parent, [.08, .65, .08], [x, 1.42, -.35], material(palette.gold, palette.gold, .35)); }
+  } else if (room.theme === 'reservoir') {
+    addReservoirSet(parent, room.id >= 17);
+    for (let x = -7; x <= 7; x += 3.5) {
+      const machine = new THREE.Mesh(new THREE.CylinderGeometry(.32 + (room.id % 2) * .12, .42, 1.5 + (room.id % 3) * .4, 10), material(0x244e48, accent, .25));
+      machine.position.set(x, .8, -.75); machine.rotation.z = Math.PI / 2; parent.add(machine);
+      const gauge = new THREE.Mesh(new THREE.TorusGeometry(.32, .06, 6, 20), material(palette.gold, palette.gold, .6));
+      gauge.position.set(x, 1.55, -.5); gauge.rotation.x = Math.PI / 2; parent.add(gauge);
+    }
+  } else {
+    if (room.id === 20) addSunkenSealSet(parent);
+    for (let x = -7.5; x <= 7.5; x += 3.75) {
+      const statue = new THREE.Mesh(new THREE.ConeGeometry(.58 + (room.id % 3) * .08, 2.8 + (room.id % 2) * .4, 6), darkStone);
+      statue.position.set(x, 1.4, -.9); parent.add(statue);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(.65, .06, 6, 20), material(palette.gold, palette.gold, .5));
+      halo.position.set(x, 3.1, -.8); halo.rotation.x = Math.PI / 2; parent.add(halo);
+    }
+    if (room.id === 21) {
+      for (const x of [-6.4, 6.4]) { const pillar = box(parent, [1.1, 5.5, 1], [x, 2.7, -.8], material(0x4f2c53, palette.pink, .14)); pillar.rotation.z = x < 0 ? -.08 : .08; }
+      const arenaRing = new THREE.Mesh(new THREE.TorusGeometry(4.8, .05, 6, 48), material(palette.gold, palette.gold, .75)); arenaRing.position.y = .05; arenaRing.rotation.x = -Math.PI / 2; parent.add(arenaRing);
+    }
+  }
+}
+
+function moveToRoom(target, spawnX = -8.3, reason = 'DESCENT CONTINUES') {
+  const destination = CAMPAIGN_ROOMS[target];
+  if (!destination) return false;
+  roomIndex = destination.id;
+  heroState.x = spawnX;
+  heroState.y = 0;
+  heroState.vx = 0;
+  heroState.vy = 0;
+  heroState.grounded = true;
+  heroState.onBalcony = false;
+  heroState.platformY = 0;
+  heroState.jumpsUsed = 0;
+  bladeSample = null;
+  turnTimer = 0;
+  buildRoom(roomIndex);
+  status.textContent = `${roomLabel} // ${reason}`;
+  saveCampaign();
+  return true;
+}
+
+function resetCampaign() {
+  clearCampaignSave();
+  roomSealBroken.fill(false);
+  labProgress.visited.fill(false); labProgress.visited[0] = true;
+  labProgress.collectedShards.fill(false);
+  labProgress.brokenWalls.fill(false);
+  labProgress.optionalRewards.fill(false);
+  Object.assign(labProgress, {shards: 0, echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, bossDefeated: false});
+  depthComplete = false;
+  depthMapOpen = false;
+  roomIndex = 0;
+  Object.assign(heroState, {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'});
+  document.querySelector('#depth-map')?.classList.add('hidden');
+  document.querySelector('#depth-victory')?.classList.add('hidden');
+  if (scene) buildRoom(0);
+  status.textContent = 'NEW DESCENT // THE FLOODLINE REMEMBERS';
+  updateDepthMap();
 }
 
 function addChoirGallerySet(parent) {
@@ -524,50 +819,61 @@ function addSunkenSealSet(parent) {
 }
 
 function buildRoom(index) {
-  labProgress.visited[index] = true;
+  const room = CAMPAIGN_ROOMS[index] || CAMPAIGN_ROOMS[0];
+  roomIndex = room.id;
+  labProgress.visited[room.id] = true;
   bellWaves.splice(0).forEach(wave => scene?.remove(wave.mesh));
   bellWarmPulse = 0;
   if (hero?.userData?.asset) hero.userData.asset.position.x = 0;
   bladeSample = null;
   turnTimer = 0;
   heroState.onBalcony = false;
+  heroState.platformY = 0;
+  roomHazards = [];
+  roomBreakables = [];
+  hazardCooldown = 0;
   if (roomDecor) scene.remove(roomDecor);
+  if (optionalRelic) scene.remove(optionalRelic);
+  optionalRelic = null;
   roomDecor = new THREE.Group();
   roomDecor.position.z = -.4;
-  const tint = index === 0 ? palette.cyan : index === 1 ? 0x78e7a9 : palette.gold;
-  roomLight.color.setHex(tint);
-  roomLight.intensity = index === 0 ? 12 : index === 1 ? 15 : 18;
-  scene.background.setHex(index === 0 ? palette.void : index === 1 ? 0x06130f : 0x100c16);
-  scene.fog.color.setHex(index === 0 ? palette.void : index === 1 ? 0x06130f : 0x100c16);
-  if (index === 0) {
-    for (let x = -8; x <= 8; x += 2.2) {
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 3.5), new THREE.MeshBasicMaterial({color: x % 4 === 0 ? palette.pink : palette.cyan, transparent: true, opacity: .22, side: THREE.DoubleSide}));
-      pane.position.set(x, 4.8, -.3); roomDecor.add(pane);
-      const bell = new THREE.Mesh(new THREE.ConeGeometry(.22, .3, 10), material(palette.gold, palette.gold, .3));
-      bell.position.set(x, 2.2, .2); roomDecor.add(bell);
-    }
-    addChoirGallerySet(roomDecor);
-    roomLabel = 'CHOIR GALLERY';
-  } else if (index === 1) {
-    for (let x = -8; x <= 8; x += 3) {
-      const pipe = box(roomDecor, [.28, 5.2, .28], [x, 3.6, .3], material(0x285d5a, 0x143c3b, .4));
-      pipe.rotation.z = Math.sin(x) * .12;
-      box(roomDecor, [1.4, .18, 1.1], [x, 1.05, .3], material(0x207d6e, 0x78e7a9, .8));
-    }
-    addReservoirSet(roomDecor, roomSealBroken[1]);
-    roomLabel = 'BLACK RESERVOIR';
-  } else {
-    for (let x = -8; x <= 8; x += 4) {
-      const statue = new THREE.Mesh(new THREE.ConeGeometry(.72, 3.8, 5), material(0x4d3154, palette.pink, .12));
-      statue.position.set(x, 1.8, -.2); roomDecor.add(statue);
-      const rune = new THREE.Mesh(new THREE.TorusGeometry(.65, .06, 6, 24), material(palette.gold, palette.gold, .8));
-      rune.position.set(x, 4.2, -.5); roomDecor.add(rune);
-    }
-    addSunkenSealSet(roomDecor);
-    roomLabel = 'THE SUNKEN SEAL';
+  const tint = regionTint(room);
+  roomLight.color.setHex(tint.light);
+  roomLight.intensity = tint.intensity;
+  scene.background.setHex(tint.background);
+  scene.fog.color.setHex(tint.background);
+  addCampaignRoomSet(roomDecor, room);
+  const design = ROOM_DESIGNS[index] || ROOM_DESIGNS[0];
+  roomPlatforms = [...(design.platforms || []), ...(design.moving || []), ...(design.collapse || [])].map(platform => ({
+    ...platform, baseLeft: platform.left, baseRight: platform.right, active: true, collapseTimer: 0
+  }));
+  roomPlatforms.forEach(platform => {
+    const platformMaterial = platform.collapseDelay ? material(0x5d3d57, palette.pink, .2) : platform.amplitude ? material(0x3b6b73, tint.light, .3) : material(0x263b45, tint.light, .12);
+    platform.mesh = box(roomDecor, [platform.right - platform.left, .18, 1.1], [(platform.left + platform.right) / 2, platform.y, -.35], platformMaterial);
+    platform.mesh.userData.platform = platform;
+  });
+  roomHazards = (design.hazards || []).map(hazard => {
+    const entry = {...hazard, cooldown: 0};
+    entry.mesh = box(roomDecor, [entry.right - entry.left, .06, 1.45], [(entry.left + entry.right) / 2, .03, .42], material(palette.pink, palette.pink, .7));
+    entry.mesh.userData.hazard = entry;
+    return entry;
+  });
+  if (design.breakable && !labProgress.brokenWalls[index]) {
+    const wall = design.breakable;
+    const mesh = box(roomDecor, [wall.width, 1.9, .72], [wall.x, .95, -.1], material(0x5b3d53, palette.pink, .1));
+    mesh.userData = {kind: 'wall', hp: 2, maxHp: 2, hit: 0, reward: wall.optionalReward};
+    roomBreakables.push(mesh);
+  } else if (design.breakable && !labProgress.optionalRewards[index]) {
+    optionalRelic = makeMemoryShard();
+    optionalRelic.userData.optional = true;
+    optionalRelic.userData.reward = design.breakable.optionalReward;
+    optionalRelic.position.set(design.breakable.x, 1.5, .15);
+    optionalRelic.userData.core.material = material(palette.cyan, palette.cyan, 1.5);
+    scene.add(optionalRelic);
   }
+  roomLabel = `${room.region} // ${room.name}`;
   scene.add(roomDecor);
-  bellAssembly = index === 0 ? roomDecor.userData.bell || null : null;
+  bellAssembly = room.bell ? roomDecor.userData.bell || null : null;
   if (bellAssembly && labProgress.bellRung) {
     bellAssembly.userData.rung = true;
     bellAssembly.userData.crack.material = material(palette.gold, palette.gold, 1.2);
@@ -576,24 +882,34 @@ function buildRoom(index) {
   eastGrille = null;
   if (liftShaft) scene.remove(liftShaft);
   liftShaft = null;
-  if (index === 0) {
+  if (room.id === 8) {
     eastGrille = new THREE.Group();
     for (let i = 0; i < 5; i++) box(eastGrille, [.08, 2.1, .08], [7.9 + i * .25, 1.05, .15], material(0x2b4b55, 0x122a32, .18));
-    eastGrille.visible = !roomSealBroken[index];
+    eastGrille.visible = !labProgress.liftOpen;
     scene.add(eastGrille);
     liftShaft = makeLiftShaft(labProgress.liftOpen);
     scene.add(liftShaft);
   }
   if (echoClapper) scene.remove(echoClapper);
   echoClapper = null;
-  if (index === 1 && roomSealBroken[1] && !labProgress.echoStep) { echoClapper = makeEchoClapper(); scene.add(echoClapper); }
+  if (room.id === 17 && roomSealBroken[17] && !labProgress.echoStep) { echoClapper = makeEchoClapper(); scene.add(echoClapper); }
+  if (memoryShard) scene.remove(memoryShard);
+  memoryShard = null;
+  if ([2, 10, 19].includes(room.id) && !labProgress.collectedShards[room.id]) {
+    memoryShard = makeMemoryShard();
+    memoryShard.position.set(room.id === 2 ? 3.8 : room.id === 10 ? -2.2 : 2.7, room.id === 19 ? 1.8 : 1.05, .15);
+    scene.add(memoryShard);
+  }
   if (roomSeal) scene.remove(roomSeal);
-  roomSeal = makeRoomSeal(); roomSeal.visible = !roomSealBroken[index]; if (roomSealBroken[index]) roomSeal.userData.hp = 0; scene.add(roomSeal);
+  roomSeal = makeRoomSeal();
+  roomSeal.visible = Boolean(room.sealed && !roomSealBroken[index]);
+  if (!room.sealed || roomSealBroken[index]) roomSeal.userData.hp = 0;
+  scene.add(roomSeal);
   if (passageGate) scene.remove(passageGate);
-  passageGate = index === 2 ? makePassageGate(roomSealBroken[index]) : null;
+  passageGate = room.id === 20 ? makePassageGate(roomSealBroken[index]) : null;
   if (passageGate) scene.add(passageGate);
   if (scene) spawnRoomEnemies(index);
-  status.textContent = roomSealBroken[index] ? `${roomLabel} // PASSAGE OPEN // A/D TRAVERSE` : `${roomLabel} // A/D TRAVERSE // J BREAK SEALS`;
+  status.textContent = room.sealed && !roomSealBroken[index] ? `${roomLabel} // GATE SEALED // J BREAK SEAL` : `${roomLabel} // A/D TRAVERSE`;
   const label = document.querySelector('.depth-hud strong'); if (label) label.textContent = roomLabel;
   updateDepthMap();
 }
@@ -601,7 +917,7 @@ function buildRoom(index) {
 function updateLabHealth() {
   const holder = document.querySelector('#depth-health-pips');
   if (!holder) return;
-  holder.innerHTML = [0, 1, 2].map(index => `<span class="health-pip${index < heroState.hp ? '' : ' empty'}"></span>`).join('');
+  holder.innerHTML = Array.from({length: heroState.maxHp}, (_, index) => `<span class="health-pip${index < heroState.hp ? '' : ' empty'}"></span>`).join('');
 }
 
 function bladeWorldEndpoints() {
@@ -639,10 +955,10 @@ function strikeTrainingEnemy(previous, current) {
   const maxX = Math.max(previous.base.x, previous.tip.x, current.base.x, current.tip.x) + .12;
   const minY = Math.min(previous.base.y, previous.tip.y, current.base.y, current.tip.y) - .45;
   const maxY = Math.max(previous.base.y, previous.tip.y, current.base.y, current.tip.y) + .45;
-  const candidates = [...enemies, roomSeal].filter(candidate => {
+  const candidates = [...enemies, roomSeal, ...roomBreakables].filter(candidate => {
     if (!candidate || !candidate.visible || candidate.userData.hp <= 0 || attackHitTargets.has(candidate)) return false;
     const dx = candidate.position.x - hero.position.x;
-    const targetY = candidate.userData.kind === 'seal' ? candidate.position.y - .7 : candidate.position.y + 1.2;
+    const targetY = candidate.userData.kind === 'seal' ? candidate.position.y - .7 : candidate.userData.kind === 'wall' ? candidate.position.y + .95 : candidate.position.y + 1.2;
     return simCore.canHit(dx, heroState.face, 2.9) && candidate.position.x >= minX && candidate.position.x <= maxX && targetY >= minY && targetY <= maxY;
   });
   const target = candidates.sort((a, b) => Math.abs(a.position.x - hero.position.x) - Math.abs(b.position.x - hero.position.x))[0];
@@ -650,46 +966,74 @@ function strikeTrainingEnemy(previous, current) {
   attackHitTargets.add(target);
   target.userData.hp -= 1;
   target.userData.hit = .24;
-  if (target.userData.fill) {
+  if (target.userData.kind === 'wall') {
+    target.material.emissiveIntensity = .9;
+    target.scale.setScalar(1.06);
+  } else if (target.userData.fill) {
     target.userData.fill.scale.x = Math.max(0.01, target.userData.hp / target.userData.maxHp);
     target.userData.fill.position.x = -(.72 * (1 - target.userData.hp / target.userData.maxHp));
   } else {
     target.userData.core.scale.setScalar(Math.max(.25, target.userData.hp / target.userData.maxHp));
     target.userData.ring.rotation.x += .4;
   }
-  if (target.userData.hp <= 0) target.visible = false;
-  const label = target.userData.kind === 'seal' ? 'ECHO SEAL' : target.userData.type.toUpperCase();
+  if (target.userData.hp <= 0) {
+    target.visible = false;
+    if (target.userData.kind === 'wall') {
+      labProgress.brokenWalls[roomIndex] = true;
+      const design = ROOM_DESIGNS[roomIndex];
+      if (design?.breakable && !labProgress.optionalRewards[roomIndex]) {
+        optionalRelic = makeMemoryShard();
+        optionalRelic.userData.optional = true;
+        optionalRelic.userData.reward = design.breakable.optionalReward;
+        optionalRelic.position.set(design.breakable.x, 1.5, .15);
+        optionalRelic.userData.core.material = material(palette.cyan, palette.cyan, 1.5);
+        scene.add(optionalRelic);
+      }
+      status.textContent = `${design?.breakable?.optionalReward?.toUpperCase() || 'HIDDEN CHAMBER'} REVEALED`;
+      saveCampaign();
+    }
+    if (target.userData.boss) {
+      labProgress.bossDefeated = true;
+      depthComplete = false;
+      projectiles.splice(0).forEach(shot => scene.remove(shot.mesh));
+      status.textContent = 'WARDEN DEFEATED // MEMORY CRYPT OPEN';
+      saveCampaign();
+    }
+  }
+  const label = target.userData.kind === 'seal' ? 'ECHO SEAL' : target.userData.kind === 'wall' ? 'DESTRUCTIBLE WALL' : target.userData.type.toUpperCase();
   if (target.userData.kind === 'seal' && target.userData.hp <= 0) {
     roomSealBroken[roomIndex] = true;
     if (eastGrille) eastGrille.visible = false;
-    if (roomIndex === 1 && !labProgress.echoStep && !echoClapper) {
+    if (roomIndex === 17 && !labProgress.echoStep && !echoClapper) {
       echoClapper = makeEchoClapper();
       scene.add(echoClapper);
     }
-    if (roomIndex === 1 && roomDecor?.userData.reservoir) {
+    if (roomIndex >= 12 && roomIndex <= 17 && roomDecor?.userData.reservoir) {
       const reservoir = roomDecor.userData.reservoir;
       reservoir.drained = true;
       reservoir.water.position.y = -.02;
       reservoir.waterline.position.y = .08;
       status.textContent = 'PUMP SEAL BROKEN // WATER DROPS / CLAPPER EXPOSED';
     }
-    if (roomIndex === 2) {
+    if (roomIndex === 20) {
       if (passageGate) passageGate.visible = true;
       status.textContent = 'PASSAGE REVEALED // ENTER THE SUNKEN GATE';
     }
+    saveCampaign();
     updateDepthMap();
   }
-  emitImpactBurst(target.position, target.userData.kind === 'seal' ? palette.gold : palette.cyan);
+  emitImpactBurst(target.position, target.userData.kind === 'seal' ? palette.gold : target.userData.kind === 'wall' ? palette.pink : palette.cyan);
   heroState.x = THREE.MathUtils.clamp(heroState.x - heroState.face * .08, -8.8, 8.8);
-  if (target.userData.hp) status.textContent = `${label} HIT // ${target.userData.hp} VITALITY REMAINING`;
+  if (target.userData.kind === 'wall' && target.userData.hp <= 0) status.textContent = `${label} BROKEN // HIDDEN CHAMBER OPEN`;
+  else if (target.userData.hp) status.textContent = `${label} HIT // ${target.userData.hp} VITALITY REMAINING`;
   else if (target.userData.kind !== 'seal') status.textContent = `${label} DEFEATED // ROOM CLEAR`;
-  else if (roomIndex === 1) status.textContent = 'PUMP SEAL BROKEN // WATER DROPS / CLAPPER EXPOSED';
-  else if (roomIndex !== 2) status.textContent = `${label} BROKEN // PASSAGE REVEALED`;
+  else if (roomIndex === 17) status.textContent = 'PUMP SEAL BROKEN // WATER DROPS / CLAPPER EXPOSED';
+  else if (roomIndex !== 20) status.textContent = `${label} BROKEN // PASSAGE REVEALED`;
   return true;
 }
 
 function respawnLabHero(reason) {
-  heroState.hp = 3;
+  heroState.hp = heroState.maxHp;
   heroState.x = -4.8;
   heroState.y = 0;
   heroState.vx = 0;
@@ -710,6 +1054,7 @@ function respawnLabHero(reason) {
   projectiles.splice(0).forEach(shot => scene.remove(shot.mesh));
   updateLabHealth();
   status.textContent = `${reason} // RESPAWNED AT ROOM ANCHOR`;
+  saveCampaign();
 }
 
 function updateEnemyAI(dt, elapsed) {
@@ -717,7 +1062,28 @@ function updateEnemyAI(dt, elapsed) {
     if (!foe.visible || foe.userData.hp <= 0) continue;
     foe.userData.cooldown = Math.max(0, foe.userData.cooldown - dt);
     const dx = hero.position.x - foe.position.x;
-    if (foe.userData.type === 'walker') {
+    if (foe.userData.type === 'warden') {
+      const parts = foe.userData.parts;
+      const phase = foe.userData.hp <= 4 ? 3 : foe.userData.hp <= 8 ? 2 : 1;
+      parts.halo.rotation.z += dt * (1.2 + phase * .35);
+      parts.mantle.rotation.y = Math.sin(elapsed * 2.2) * .08;
+      if (Math.abs(dx) > 2.1) foe.position.x += Math.sign(dx) * (1.3 + phase * .25) * dt;
+      foe.position.x = THREE.MathUtils.clamp(foe.position.x, -5.4, 5.4);
+      if (foe.userData.cooldown <= 0) {
+        const direction = Math.sign(hero.position.x - foe.position.x) || 1;
+        for (let shotIndex = 0; shotIndex < phase; shotIndex++) {
+          const orb = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 10), material(shotIndex % 2 ? palette.gold : palette.pink, shotIndex % 2 ? palette.gold : palette.pink, 1.6));
+          orb.position.set(foe.position.x, foe.position.y + 1.75, .1); scene.add(orb);
+          projectiles.push({mesh: orb, vx: direction * 3.4, vy: (shotIndex - (phase - 1) / 2) * .7, gravity: 0, life: 3.2, spawnId: foe.userData.spawnId});
+        }
+        foe.userData.cooldown = Math.max(.65, 1.35 - phase * .18);
+        status.textContent = `WARDEN PHASE ${phase} // SURVIVE THE TIDE`;
+      }
+      if (Math.abs(dx) < 1.1 && Math.abs(heroState.y) < .8 && heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0) {
+        heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; heroState.hitCooldown = .75;
+        status.textContent = `WARDEN CONTACT // VITALITY ${heroState.hp}/${heroState.maxHp}`;
+      }
+    } else if (foe.userData.type === 'walker') {
       const parts = foe.userData.parts;
       if (foe.userData.state === 'rest' && !foe.userData.testStationary && Math.abs(dx) < 6 && foe.userData.cooldown <= 0) {
         foe.userData.state = 'windup'; foe.userData.stateTime = .45; foe.userData.attackDirection = Math.sign(dx) || 1;
@@ -757,7 +1123,7 @@ function updateEnemyAI(dt, elapsed) {
           const orb = new THREE.Mesh(new THREE.SphereGeometry(.11, 8, 8), material(palette.gold, palette.gold, 1.4));
           orb.position.set(foe.position.x, foe.position.y + .88, .1);
           scene.add(orb);
-          projectiles.push({mesh: orb, vx: Math.sign(dx) * 3.2, life: 3, spawnId: foe.userData.spawnId});
+          projectiles.push({mesh: orb, vx: Math.sign(dx) * 3.2, vy: 0, gravity: 0, life: 3, spawnId: foe.userData.spawnId});
           foe.userData.state = 'recovery'; foe.userData.stateTime = .5; foe.userData.cooldown = 1.8;
           status.textContent = 'SENTINEL BOLT // RECOVERY / KEEP MOVING';
         }
@@ -772,7 +1138,7 @@ function updateEnemyAI(dt, elapsed) {
     foe.userData.hit = Math.max(0, foe.userData.hit - dt);
   }
   for (let i = projectiles.length - 1; i >= 0; i--) {
-    const shot = projectiles[i]; shot.life -= dt; shot.mesh.position.x += shot.vx * dt;
+    const shot = projectiles[i]; shot.life -= dt; shot.mesh.position.x += shot.vx * dt; shot.mesh.position.y += (shot.vy || 0) * dt; shot.vy = (shot.vy || 0) + (shot.gravity || 0) * dt;
     if (Math.abs(shot.mesh.position.x - hero.position.x) < .35 && Math.abs(shot.mesh.position.y - (hero.position.y + 1.3)) < .72) { if (heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0) { heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; updateLabHealth(); status.textContent = `ECHO BOLT HIT // VITALITY ${heroState.hp}/3`; } heroState.hitCooldown = .7; shot.life = 0; }
     if (shot.life <= 0) { scene.remove(shot.mesh); projectiles.splice(i, 1); }
   }
@@ -876,22 +1242,36 @@ async function setup() {
   updateLabHealth();
   spawnRoomEnemies(roomIndex);
   window.__prompt04EnterRoom = index => {
-    if (index < 0 || index > 2) return false;
-    roomIndex = index;
-    heroState.x = index === 0 ? -1.2 : -8.3;
-    buildRoom(roomIndex);
+    const target = LEGACY_ROOM_ALIASES[index] ?? index;
+    if (target < 0 || target >= CAMPAIGN_ROOMS.length) return false;
+    heroState.x = target === 0 ? -1.2 : -8.3;
+    moveToRoom(target, heroState.x, 'TEST ROOM');
+    return true;
+  };
+  window.__vantaEnterRoom = index => {
+    if (index < 0 || index >= CAMPAIGN_ROOMS.length) return false;
+    return moveToRoom(index, index === 0 ? -1.2 : -8.3, 'DEVELOPER TEST');
+  };
+  window.__vantaCampaignState = () => ({
+    roomIndex, roomCount: CAMPAIGN_ROOMS.length, room: currentRoom(),
+    seals: [...roomSealBroken], progress: {...labProgress, visited: [...labProgress.visited], collectedShards: [...labProgress.collectedShards]},
+    depthComplete, controllerX: heroState.x
+  });
+  window.__vantaSetHero = (x = heroState.x, face = heroState.face) => {
+    heroState.x = THREE.MathUtils.clamp(Number(x) || 0, -8.3, 8.3);
+    heroState.face = face < 0 ? -1 : 1;
+    heroState.y = 0; heroState.vx = 0; heroState.vy = 0; heroState.grounded = true;
+    return true;
+  };
+  window.__vantaSetEnemyHp = (type = 'warden', hp = 1) => {
+    const target = enemies.find(foe => foe.userData.type === type);
+    if (!target) return false;
+    target.userData.hp = Math.max(1, Number(hp) || 1);
+    target.visible = true;
     return true;
   };
   window.__prompt06ResetRun = () => {
-    roomSealBroken.fill(false);
-    labProgress.visited.fill(false); labProgress.visited[0] = true;
-    Object.assign(labProgress, {echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false});
-    depthComplete = false;
-    depthMapOpen = false;
-    roomIndex = 0; heroState.x = -1.2; heroState.y = 0; heroState.grounded = true; heroState.onBalcony = false; heroState.jumpsUsed = 0;
-    document.querySelector('#depth-map')?.classList.add('hidden');
-    buildRoom(0); status.textContent = 'NEW DESCENT // THE BELL IS SILENT';
-    updateDepthMap();
+    resetCampaign();
     return true;
   };
   window.__prompt03TestStationaryEnemy = (distance = 2.2, direction = 1) => {
@@ -909,15 +1289,22 @@ async function setup() {
   window.addEventListener('keydown', event => {
     if (root.classList.contains('hidden')) return;
     const key = event.key.toLowerCase();
-    if ([' ', 'arrowleft', 'arrowright', 'a', 'd', 'j', 'l', 'shift', 'm', 'e', '`'].includes(key)) event.preventDefault();
+    if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'm', 'e', '`'].includes(key)) event.preventDefault();
     if (event.repeat && [' ', 'j', 'l', 'shift', 'm'].includes(key)) return;
-    if (key === 'm') { const map = document.querySelector('#depth-map'); if (map) { depthMapOpen = !depthMapOpen; map.classList.toggle('hidden', !depthMapOpen); updateDepthMap(); } return; }
+    if (key === 'm') { const map = document.querySelector('#depth-map'); if (map) { depthMapOpen = !depthMapOpen; if (depthMapOpen) keys.clear(); map.classList.toggle('hidden', !depthMapOpen); updateDepthMap(); } return; }
     if (key === '`') { document.querySelector('#depth-debug')?.classList.toggle('hidden'); return; }
-    if (key === 'e' && roomIndex === 0 && labProgress.liftOpen && heroState.grounded && Math.abs(heroState.x - 7.25) < 1.35) {
-      roomIndex = 2;
-      heroState.x = -8.3;
-      buildRoom(roomIndex);
-      status.textContent = 'BELL LIFT // RISING TO THE SUNKEN SEAL';
+    if (depthMapOpen) return;
+    if (key === 'e' && roomIndex === 8 && labProgress.liftOpen && heroState.grounded && Math.abs(heroState.x - 7.25) < 1.35) {
+      moveToRoom(20, -8.3, 'BELL LIFT // RISING TO THE SUNKEN SEAL');
+      return;
+    }
+    const room = currentRoom();
+    if ((key === 'w' || key === 'arrowup') && heroState.grounded && room.up != null && Math.abs(heroState.x) > 6.2) {
+      moveToRoom(room.up, -8.3, 'VERTICAL PASSAGE');
+      return;
+    }
+    if ((key === 's' || key === 'arrowdown') && heroState.grounded && room.down != null && Math.abs(heroState.x) > 6.2) {
+      moveToRoom(room.down, 8.3, 'VERTICAL RETURN');
       return;
     }
     if (key === 'j' && heroState.attackCooldown <= 0 && hurtTimer <= 0) { heroState.attack = .42; attackElapsed = 0; attackMissReported = false; attackHitTargets.clear(); bladeSample = bladeWorldEndpoints(); heroState.attackCooldown = .55; attackPulse = .55; }
@@ -935,11 +1322,11 @@ async function setup() {
   animateLoop = function animate() {
     if (root.classList.contains('hidden')) { raf = 0; return; }
     raf = requestAnimationFrame(animateLoop);
-    const frameDt = Math.min(clock.getDelta(), .1);
+    const frameDt = Math.min(clock.getDelta(), 1);
     if (depthMapOpen) { renderer.render(scene, camera); return; }
     simAccumulator += frameDt;
     let stepCount = 0;
-    while (simAccumulator >= FIXED_DT && stepCount < 8) {
+    while (simAccumulator >= FIXED_DT && stepCount < 240) {
     const dt = FIXED_DT;
     const elapsed = simulationTime;
     const parts = hero.userData.parts;
@@ -949,46 +1336,76 @@ async function setup() {
     heroState.vx = simCore.stepHorizontal(heroState.vx, axis, dt, speed);
     heroState.x += heroState.vx * dt;
     heroState.x = THREE.MathUtils.clamp(heroState.x, -8.8, 8.8);
-    if (heroState.x > 8.7 && roomIndex < 2) {
-      if (!roomSealBroken[roomIndex]) { heroState.x = 8.62; status.textContent = `${roomLabel} SEAL SEALED // BREAK IT TO PROCEED`; }
-      else if (roomIndex === 1 && !labProgress.bellRung) { heroState.x = 8.62; status.textContent = 'EAST LIFT SEALED // RING THE BELL IN CHOIR GALLERY'; }
-      else {
-        roomIndex += 1;
-        heroState.x = -8.3;
-        buildRoom(roomIndex);
-        status.textContent = `${roomLabel} // DESCENT CONTINUES`;
+    const activeRoom = currentRoom();
+    for (const platform of roomPlatforms) {
+      if (platform.amplitude && platform.active) {
+        const shift = Math.sin(elapsed * platform.speed + platform.phase) * platform.amplitude;
+        platform.left = platform.baseLeft + shift;
+        platform.right = platform.baseRight + shift;
+        platform.mesh.position.x = (platform.left + platform.right) / 2;
+      }
+      if (platform.collapseTimer > 0) {
+        platform.collapseTimer = Math.max(0, platform.collapseTimer - dt);
+        if (platform.collapseTimer === 0) { platform.active = false; platform.mesh.visible = false; status.textContent = 'STRUCTURE COLLAPSED // FIND ANOTHER ROUTE'; }
       }
     }
-    if (roomIndex === 2 && roomSealBroken[2] && passageGate?.visible && heroState.x > 8.7 && !depthComplete) {
-      depthComplete = true;
-      heroState.x = 8.2;
-      status.textContent = 'VANTA DEPTH COMPLETE // MEMORY RESTORED';
+    if (heroState.x > 8.7) {
+      if (activeRoom.right == null) {
+        if (roomIndex === CAMPAIGN_ROOMS.length - 1 && labProgress.bossDefeated) {
+          depthComplete = true;
+          labProgress.memory = true;
+          heroState.x = 8.2;
+          document.querySelector('#depth-victory')?.classList.remove('hidden');
+          status.textContent = 'VANTA DEPTH COMPLETE // MEMORY RESTORED';
+          saveCampaign();
+        } else heroState.x = 8.62;
+      } else if (activeRoom.sealed && !roomSealBroken[roomIndex]) {
+        heroState.x = 8.62;
+        status.textContent = `${roomLabel} // GATE SEALED // BREAK THE ECHO SEAL`;
+      } else if (roomIndex === 17 && !labProgress.bellRung) {
+        heroState.x = 8.62;
+        status.textContent = 'RESERVOIR SLUICE SEALED // RETURN AND RING THE BELL';
+      } else if (roomIndex === 20 && !roomSealBroken[20]) {
+        heroState.x = 8.62;
+        status.textContent = 'WARDEN GATE SEALED // BREAK THE SUNKEN SEAL';
+      } else if (roomIndex === 21 && !labProgress.bossDefeated) {
+        heroState.x = 8.62;
+        status.textContent = 'THE WARDEN STILL STANDS // DEFEAT IT TO OPEN THE CRYPT';
+      } else {
+        moveToRoom(activeRoom.right, -8.3);
+      }
     }
-    if (depthComplete && roomIndex === 2) heroState.x = Math.min(heroState.x, 8.2);
-    if (heroState.x < -8.7 && roomIndex > 0) { roomIndex -= 1; heroState.x = 8.3; buildRoom(roomIndex); }
+    if (heroState.x < -8.7 && activeRoom.id > 0) {
+      moveToRoom(activeRoom.id - 1, 8.3, 'BACKTRACK');
+    }
     heroState.dash = Math.max(0, heroState.dash - dt);
     heroState.dashInvuln = Math.max(0, heroState.dashInvuln - dt);
     heroState.dashCooldown = Math.max(0, heroState.dashCooldown - dt);
     heroState.attack = Math.max(0, heroState.attack - dt);
     heroState.attackCooldown = Math.max(0, heroState.attackCooldown - dt);
     heroState.hitCooldown = Math.max(0, heroState.hitCooldown - dt);
-    if (heroState.grounded && heroState.onBalcony && (roomIndex !== 0 || heroState.x < 1.75 || heroState.x > 5.15)) { heroState.grounded = false; heroState.onBalcony = false; heroState.vy = -.1; }
+    const standingPlatform = roomPlatforms.find(platform => platform.active && heroState.x >= platform.left && heroState.x <= platform.right);
+    if (heroState.grounded && heroState.onBalcony && (!standingPlatform || Math.abs(standingPlatform.y - heroState.platformY) > .02)) {
+      heroState.grounded = false; heroState.onBalcony = false; heroState.platformY = 0; heroState.vy = -.1;
+    }
     if (!heroState.grounded) {
       const previousY = heroState.y;
       heroState.vy = simCore.stepVertical(heroState.vy, -16, dt);
       heroState.y += heroState.vy * dt;
-      const balconyLanding = roomIndex === 0 && heroState.vy < 0 && previousY >= 1.78 && heroState.y <= 1.78 && heroState.x >= 1.75 && heroState.x <= 5.15;
-      if (balconyLanding) {
-        heroState.y = 1.78; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = true; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18;
-        if (labProgress.echoStep && !labProgress.bellRung) {
+      const landingPlatform = roomPlatforms.find(platform => platform.active && heroState.vy < 0 && previousY >= platform.y && heroState.y <= platform.y && heroState.x >= platform.left && heroState.x <= platform.right);
+      if (landingPlatform) {
+        heroState.y = landingPlatform.y; heroState.platformY = landingPlatform.y; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = true; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18;
+        if (landingPlatform.collapseDelay && landingPlatform.collapseTimer <= 0) { landingPlatform.collapseTimer = landingPlatform.collapseDelay; status.textContent = 'STONE GIVES WAY // MOVE NOW'; }
+        if (roomIndex === 8 && labProgress.echoStep && !labProgress.bellRung) {
           labProgress.bellRung = true; labProgress.liftOpen = true; labProgress.memory = true;
           if (bellAssembly) { bellAssembly.userData.rung = true; bellAssembly.userData.crack.material = material(palette.gold, palette.gold, 1.2); }
           if (liftShaft) liftShaft.visible = true;
           ringBellVisual();
-          status.textContent = 'BELL RUNG // WARM LIGHT FLOWS EAST';
+          status.textContent = 'BELL RUNG // EAST PASSAGE UNSEALED';
+          saveCampaign();
           updateDepthMap();
         }
-      } else if (heroState.y <= 0) { heroState.y = 0; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = false; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18; }
+      } else if (heroState.y <= 0) { heroState.y = 0; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = false; heroState.platformY = 0; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18; }
     }
     if (!heroState.grounded && heroState.jumpPhase === 'Takeoff' && heroState.vy < 5.2) heroState.jumpPhase = 'Ascent';
     if (!heroState.grounded && heroState.vy <= 2.2 && heroState.vy >= -2.2) heroState.jumpPhase = 'Apex';
@@ -997,15 +1414,49 @@ async function setup() {
     hero.position.x = heroState.x;
     hero.position.y = heroState.y;
     hero.scale.set(1, 1, 1);
+    hazardCooldown = Math.max(0, hazardCooldown - dt);
+    const activeHazard = roomHazards.find(hazard => heroState.x >= hazard.left && heroState.x <= hazard.right && heroState.y < .28);
+    if (activeHazard && hazardCooldown <= 0 && heroState.dashInvuln <= 0) {
+      heroState.hp = Math.max(0, heroState.hp - 1);
+      heroState.hitCooldown = .7;
+      hazardCooldown = .8;
+      hurtTimer = .18;
+      status.textContent = `${activeHazard.kind.toUpperCase()} // VITALITY ${heroState.hp}/${heroState.maxHp}`;
+      updateLabHealth();
+    }
     if (echoClapper && Math.abs(heroState.x - echoClapper.position.x) < .7 && heroState.y < 1.1) {
       labProgress.echoStep = true;
       labProgress.bellFound = true;
       scene.remove(echoClapper);
       echoClapper = null;
       status.textContent = 'ECHO STEP ACQUIRED // RETURN TO THE SILENT BELL';
+      saveCampaign();
       updateDepthMap();
     }
     if (echoClapper) { echoClapper.userData.spin += dt * 2; echoClapper.rotation.y = echoClapper.userData.spin; echoClapper.position.y = .62 + Math.sin(elapsed * 3) * .08; }
+    if (memoryShard && Math.hypot(heroState.x - memoryShard.position.x, heroState.y + 1 - memoryShard.position.y) < .9) {
+      labProgress.collectedShards[roomIndex] = true;
+      labProgress.shards = labProgress.collectedShards.filter(Boolean).length;
+      heroState.maxHp = 3 + labProgress.shards;
+      heroState.hp = heroState.maxHp;
+      scene.remove(memoryShard);
+      memoryShard = null;
+      status.textContent = `MEMORY SHARD RECOVERED // VITALITY +1 // ${labProgress.shards}/3`;
+      updateLabHealth();
+      saveCampaign();
+      updateDepthMap();
+    }
+    if (memoryShard) { memoryShard.rotation.y += dt * 2.2; memoryShard.userData.core.position.y = Math.sin(elapsed * 3) * .08; }
+    if (optionalRelic && Math.hypot(heroState.x - optionalRelic.position.x, heroState.y + 1 - optionalRelic.position.y) < .9) {
+      labProgress.optionalRewards[roomIndex] = true;
+      heroState.maxHp += 1;
+      heroState.hp = heroState.maxHp;
+      const reward = optionalRelic.userData.reward || 'hidden relic';
+      scene.remove(optionalRelic); optionalRelic = null;
+      status.textContent = `${reward.toUpperCase()} RECOVERED // VITALITY +1`;
+      updateLabHealth(); saveCampaign();
+    }
+    if (optionalRelic) { optionalRelic.rotation.y -= dt * 1.8; optionalRelic.userData.core.position.y = Math.cos(elapsed * 2.6) * .08; }
     hero.rotation.y = heroState.face > 0 ? .16 : -.16;
     if (hero.userData.asset) hero.userData.asset.scale.set(heroState.face > 0 ? .84 : -.84, .84, .84);
     if (pilgrimMixer) updatePilgrimClips(dt, axis);
@@ -1049,6 +1500,7 @@ async function setup() {
     blade?.getWorldPosition(bladePoint);
     window.__prompt03Metrics = {
       fixedStepHz: 120,
+      simulationTime,
       controllerX: heroState.x,
       visualX: hero.position.x,
       controllerVisualDrift: Math.abs(hero.position.x - heroState.x),
@@ -1070,6 +1522,7 @@ async function setup() {
       sealHp: roomSeal?.userData.hp ?? null,
       sealVisible: roomSeal?.visible ?? false,
       walkerHp: enemies.find(foe => foe.userData.type === 'walker')?.userData.hp ?? null,
+      wardenHp: enemies.find(foe => foe.userData.type === 'warden')?.userData.hp ?? null,
       attackElapsed
     };
     updateEnemyAI(dt, elapsed);
@@ -1087,9 +1540,10 @@ async function setup() {
     simAccumulator -= dt;
     stepCount += 1;
     }
-    camera.position.x += (pointerX * .8 - camera.position.x) * Math.min(1, frameDt * 2);
+    const cameraTargetX = THREE.MathUtils.clamp(hero.position.x * .42 + pointerX * .8, -3.6, 3.6);
+    camera.position.x += (cameraTargetX - camera.position.x) * Math.min(1, frameDt * 3.5);
     camera.position.y += (3.1 - pointerY * .45 - camera.position.y) * Math.min(1, frameDt * 2);
-    camera.lookAt(pointerX * .35, 3, 0);
+    camera.lookAt(hero.position.x * .25 + pointerX * .35, 3, 0);
     particles.rotation.y += frameDt * .018;
     renderer.render(scene, camera);
   }
@@ -1100,6 +1554,20 @@ export async function openDepthPrototype() {
   if (!initialized && !setupPromise) setupPromise = setup();
   if (setupPromise) await setupPromise;
   if (initialized && raf === 0 && animateLoop) animateLoop();
+}
+
+export async function startCampaign({continueRun = false} = {}) {
+  await openDepthPrototype();
+  const restored = continueRun && loadCampaign();
+  if (!restored) resetCampaign();
+  else {
+    buildRoom(roomIndex);
+    status.textContent = `${roomLabel} // CONTINUE DESCENT`;
+    updateDepthMap();
+  }
+  root.classList.remove('hidden');
+  document.querySelector('#depth-victory')?.classList.toggle('hidden', !depthComplete);
+  saveCampaign();
 }
 
 export function closeDepthPrototype() {

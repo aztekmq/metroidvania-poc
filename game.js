@@ -4,6 +4,7 @@ const title = document.querySelector('#title-screen');
 const hud = document.querySelector('#hud');
 const startButton = document.querySelector('#start-button');
 const depthButton = document.querySelector('#depth-button');
+const continueButton = document.querySelector('#continue-button');
 const replayButton = document.querySelector('#replay-button');
 const toast = document.querySelector('#toast');
 const bossBanner = document.querySelector('#boss-banner');
@@ -11,6 +12,7 @@ const endCard = document.querySelector('#end-card');
 const pauseHint = document.querySelector('#pause-hint');
 const depthPrototype = document.querySelector('#depth-prototype');
 const depthClose = document.querySelector('#depth-close');
+const depthVictoryClose = document.querySelector('#depth-victory-close');
 const mapOverlay = document.querySelector('#map-overlay');
 const pilgrimSprite = new Image();
 let pilgrimReady = false;
@@ -34,6 +36,12 @@ let time = 0, shake = 0, toastTimer = 0, audioCtx, ambient, lastHudState = '';
 const FIXED_DT = 1 / 60;
 let simulationAccumulator = 0;
 let jumpQueued = false, attackQueued = false, dashQueued = false, mapOpen = false;
+const legacy2d = new URLSearchParams(location.search).has('legacy2d');
+const developerDepth = new URLSearchParams(location.search).has('depthLab') || localStorage.getItem('vanta.devDepthLab') === '1';
+const hasCampaignSave = () => localStorage.getItem('echoes-vanta-save-v1') !== null;
+depthButton?.classList.toggle('hidden', !developerDepth);
+depthClose?.classList.toggle('hidden', !developerDepth);
+continueButton?.classList.toggle('hidden', !hasCampaignSave());
 
 const world = { w: 4100, h: 1100, floor: 855 };
 const player = { x:220, y:793, w:30, h:62, vx:0, vy:0, face:1, grounded:false, coyote:0, jumpBuffer:0, jumps:0, hp:3, maxHp:3, shards:0, slash:0, slashHits:new Set(), dashTimer:0, dashCooldown:0, wallLock:0, invuln:0, anim:'idle', animTimer:0, spawnX:220, spawnY:793 };
@@ -66,9 +74,30 @@ addEventListener('keydown',e=>{
   if(k==='m'&&running){mapOpen=!mapOpen;mapOverlay.classList.toggle('hidden',!mapOpen);}
 });
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
-startButton.onclick=()=>{running=true;title.classList.remove('active');hud.classList.remove('hidden');pauseHint.classList.remove('hidden');resetGame();initAudio();};
-depthButton.onclick=async()=>{depthPrototype.classList.remove('hidden');try{const lab=await import('./three-room.js');lab.openDepthPrototype();}catch(error){document.querySelector('#depth-status').textContent='WEBGL LAB UNAVAILABLE — CHECK NETWORK OR GPU';console.error(error);}};
+async function launchUnifiedCampaign(continueRun = false) {
+  title.classList.remove('active');
+  hud.classList.add('hidden');
+  pauseHint.classList.add('hidden');
+  depthPrototype.classList.remove('hidden');
+  try {
+    const lab = await import('./three-room.js');
+    await lab.startCampaign({continueRun});
+  } catch (error) {
+    depthPrototype.classList.add('hidden');
+    title.classList.add('active');
+    document.querySelector('#depth-status').textContent='WEBGL CAMPAIGN UNAVAILABLE — CHECK NETWORK OR GPU';
+    console.error(error);
+  }
+}
+startButton.onclick=()=>{
+  if (legacy2d) { running=true; title.classList.remove('active'); hud.classList.remove('hidden'); pauseHint.classList.remove('hidden'); resetGame(); initAudio(); return; }
+  if (hasCampaignSave() && !window.confirm('A saved descent already exists. Begin a new descent and overwrite it?')) return;
+  launchUnifiedCampaign(false);
+};
+continueButton?.addEventListener('click',()=>launchUnifiedCampaign(true));
+depthButton.onclick=async()=>{depthPrototype.classList.remove('hidden');try{const lab=await import('./three-room.js');await lab.openDepthPrototype({developer:true});}catch(error){document.querySelector('#depth-status').textContent='WEBGL TEST UNAVAILABLE — CHECK NETWORK OR GPU';console.error(error);}};
 depthClose.onclick=async()=>{depthPrototype.classList.add('hidden');try{const lab=await import('./three-room.js');lab.closeDepthPrototype();}catch{}};
+depthVictoryClose?.addEventListener('click',async()=>{depthPrototype.classList.add('hidden');title.classList.add('active');continueButton?.classList.remove('hidden');try{const lab=await import('./three-room.js');lab.closeDepthPrototype();}catch{}});
 replayButton.onclick=()=>{endCard.classList.add('hidden');resetGame();};
 
 function initAudio(){ try{ audioCtx ||= new (window.AudioContext||window.webkitAudioContext)(); if(!ambient){ ambient=audioCtx.createOscillator(); const gain=audioCtx.createGain(); ambient.type='sine';ambient.frequency.value=48;gain.gain.value=.018;ambient.connect(gain);gain.connect(audioCtx.destination);ambient.start(); } }catch{} }

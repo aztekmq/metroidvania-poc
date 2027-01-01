@@ -165,4 +165,35 @@ Prompt 05 was intentionally not started.
 - Map pause verification held `controllerX` constant while ArrowRight was held for 900 ms with the map open. The run reported no page errors or failed requests.
 - The environment remains an authored in-engine geometry pass with reusable materials and animated low-cost lighting; production texture atlases and final sculpted meshes remain future polish work.
 
-Prompt 08 was not started.
+## Unified 2.5D campaign migration
+
+- Moved the player-facing `Begin descent` flow from the legacy Canvas campaign to the Three.js/WebGL runtime. The original Canvas game remains available only through the explicit `?legacy2d=1` fallback flag; the developer test entry is hidden unless `?depthLab=1` or `vanta.devDepthLab=1` is enabled.
+- Replaced the three-room test loop with a 24-room campaign graph spanning The Floodline, Choir Gallery, Black Reservoir and The Sunken Seal. Rooms have distinct authored layout variants, vertical platform routes, gateway seals, hidden/branch routes, hazards, memory rewards and ability-gated progression.
+- Integrated the existing Pilgrim GLB/animation system, deterministic 120 Hz WASM/JS simulation, combat, enemies, dash, Echo Step, bell/lift shortcut, world map, checkpoints and Warden arena into the same runtime.
+- Added three persistent memory shards, a Warden victory route, a Dawn Lift victory room and a meaningful `VANTA REMEMBERS YOU` completion sequence. Save data is stored under `echoes-vanta-save-v1`; the title screen exposes Continue only when a save exists.
+- Removed the player-facing Close Lab control and renamed the map to `VANTA MAP`. Developer exit remains available only from the explicit developer test flag.
+
+### Unified campaign verification
+
+- `Begin descent` was playtested in the browser and opened The Floodline directly with no page errors. The developer entry and exit controls remained hidden in the normal title/campaign UI.
+- All 24 room descriptors were entered through the browser runtime test hook; each updated the active room label and room index without an exception. The Warden was damaged and defeated through the active sword-contact window, then the run advanced through Memory Crypt to Dawn Lift and displayed `VANTA DEPTH COMPLETE // MEMORY RESTORED`.
+- Reloading after room traversal exposed Continue descent and restored the saved room index. The map displayed `VANTA MAP / M`, and the campaign preserved the 120 Hz simulation telemetry with zero measured controller/visual drift.
+
+Prompt 08 is now superseded by the unified campaign migration.
+
+## Campaign correction and authored-room overhaul
+
+- Moved the Bell requirement from East Passage to Reservoir Sluice. East Passage is now reachable after its own seal is broken; Reservoir Sluice remains the Bell-gated threshold, preserving the intended Echo Step return loop without creating a deadlock.
+- Added explicit authored blueprints for all 24 rooms. Each room now carries its own collision platforms, vertical elevations, moving or collapsing structures, hazards, destructible walls, optional relic rewards and environmental-story cue. The room graph remains interconnected through ordinary movement and the existing vertical passages.
+- Added persistent progression for broken walls and optional relic rewards. Memory shards now increase maximum vitality and refill the Pilgrim; hidden relics provide an additional vitality upgrade.
+- Fixed map input so opening the map clears movement input and pauses the fixed-step simulation. Room transitions cannot occur underneath the map.
+- Added confirmation before `Begin descent` overwrites an existing save. Continue remains the non-destructive route.
+- Added camera-follow bounds and room-authoring support to keep the Pilgrim within readable screen space. Warden and Sentinel projectiles now carry and integrate vertical velocity.
+- Made save writes monotonic for earned progress and added a cross-tab storage repair guard. Shards, seals, Bell/Echo Step, boss defeat and campaign completion cannot be erased by a stale room snapshot. Loaded vitality now respects the earned maximum.
+
+### Correction verification
+
+- Started from a fresh save through the player-facing `Begin descent` path and played with ordinary keyboard input: traversal reached all 24 rooms, broke the Floodline, East Passage, Reservoir Sluice and Sunken Seal gates, collected Echo Step, returned to ring the Bell, defeated the Warden and reached Dawn Lift.
+- The completed run displayed `VANTA DEPTH COMPLETE // MEMORY RESTORED` and the `VANTA REMEMBERS YOU` victory sequence. Browser telemetry reported `visitedRooms` true for all 24 rooms, `bossDefeated: true`, `depthComplete: true`, zero controller/visual drift and zero weapon/hand separation.
+- Reloading after victory exposed Continue and restored Dawn Lift, the completed state and the victory overlay. Cancelling the Begin-descent overwrite confirmation left the completed save intact.
+- With the map open, holding ArrowLeft left the room index and controller position unchanged; closing the map resumed ordinary movement. The final browser reload/Continue smoke test reported no page errors.

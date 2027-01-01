@@ -35,6 +35,10 @@ h1 span,h2 span { color:var(--cyan); }
 .depth-close { position:absolute; z-index:3; top:28px; right:34px; border:1px solid rgba(86,245,219,.5); background:rgba(4,10,18,.7); color:#bfe9de; padding:10px 13px; font:700 10px 'Space Mono',monospace; letter-spacing:.1em; cursor:pointer; }
 .depth-close:hover { background:#56f5db; color:#07101b; }
 .depth-status { position:absolute; z-index:3; bottom:28px; left:34px; color:#6f9298; font-size:9px; letter-spacing:.1em; }
+.depth-victory { position:absolute; z-index:8; inset:0; margin:auto; width:min(520px,88vw); height:max-content; padding:42px; background:rgba(5,10,18,.92); border:1px solid rgba(86,245,219,.65); box-shadow:0 0 90px rgba(86,245,219,.2); }
+.depth-victory strong { display:block; margin:16px 0; color:#f4fff9; font:700 clamp(42px,7vw,82px)/.78 'Barlow Condensed',sans-serif; letter-spacing:.04em; text-transform:uppercase; }
+.depth-victory em { color:var(--cyan); font-style:normal; }
+.depth-victory p { color:#99b3b6; font-size:12px; line-height:1.8; margin:20px 0 28px; }
 .depth-map { position:absolute; z-index:4; top:88px; right:34px; width:230px; padding:14px 16px; display:flex; flex-direction:column; gap:7px; background:rgba(4,10,18,.86); border:1px solid rgba(86,245,219,.4); box-shadow:0 0 30px rgba(0,0,0,.35); color:#9db8b8; pointer-events:none; }
 .depth-map strong { color:#e9fff7; font:700 22px/.9 'Barlow Condensed',sans-serif; letter-spacing:.1em; }
 .depth-map span:not(.tiny-label) { font-size:9px; letter-spacing:.1em; }
