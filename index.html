@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#060912" />
+    <link rel="icon" type="image/x-icon" href="assets/favicon.ico" />
+    <link rel="apple-touch-icon" href="assets/echoes-vanta-favicon-source.png" />
+    <title>Echoes of Vanta — Proof of Concept</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+  </head>
+  <body>
+    <main id="game-shell">
+      <canvas id="game" aria-label="Echoes of Vanta playable game"></canvas>
+      <div class="scanlines"></div>
+
+      <section id="title-screen" class="screen active">
+        <div class="title-ornament left"></div>
+        <div class="title-copy">
+          <div class="eyebrow">SEGA GAMING PRINCIPLE // VERTICAL SLICE 01</div>
+          <h1>Echoes<br /><span>of Vanta</span></h1>
+          <p class="tagline">The dead remember. The living descend.</p>
+          <button id="start-button" class="primary-button">Begin descent <span>→</span></button>
+          <button id="depth-button" class="secondary-button">Enter 2.5D depth lab <span>↗</span></button>
+          <div class="controls-hint"><span>WASD / ARROWS</span> move &nbsp;·&nbsp; <span>SPACE</span> jump &nbsp;·&nbsp; <span>J</span> slash &nbsp;·&nbsp; <span>L</span> dash &nbsp;·&nbsp; <span>M</span> map</div>
+        </div>
+        <div class="title-stats"><span>BUILD 0.1.0</span><span>◆</span><span>NO SIGNAL / 03:17</span></div>
+      </section>
+
+      <section id="hud" class="hud hidden" aria-live="polite">
+        <div class="hud-top">
+          <div class="brand-mark"><span class="brand-glyph">◈</span><span>VANTA<span class="dim">/01</span></span></div>
+          <div class="zone-readout"><span class="tiny-label">CURRENT DEPTH</span><strong id="zone-name">THE FLOODLINE</strong></div>
+          <div class="objective"><span class="tiny-label">OBJECTIVE</span><strong id="objective-text">Find the first memory shard</strong></div>
+        </div>
+        <div class="hud-bottom">
+          <div class="health-block"><span class="tiny-label">VITALITY</span><div id="health-pips"></div></div>
+          <div class="shard-counter"><span class="shard-icon">✦</span><strong id="shard-count">0</strong><span>/ 3 MEMORY SHARDS</span></div>
+          <div class="ability"><span class="ability-key">J</span><div><span class="tiny-label">ECHO BLADE</span><strong id="ability-state">READY</strong></div></div>
+        </div>
+      </section>
+
+      <aside id="toast" class="toast hidden"><span class="toast-mark">◆</span><div><span class="tiny-label">DISCOVERY</span><strong id="toast-title">The walls are listening.</strong></div></aside>
+      <div id="boss-banner" class="boss-banner hidden"><span>ANOMALY DETECTED</span><strong>THE WARDEN OF TIDES</strong></div>
+      <section id="map-overlay" class="map-overlay hidden" aria-label="Vanta map">
+        <div class="map-head"><span class="tiny-label">MEMORY CARTOGRAPHY / M</span><strong id="map-zone-name">THE FLOODLINE</strong><span class="map-close">M TO CLOSE</span></div>
+        <div class="map-grid">
+          <div class="map-line line-a"></div><div class="map-line line-b"></div><div class="map-line line-c"></div>
+          <div class="map-node node-a"><i></i><span>THE FLOODLINE</span></div>
+          <div class="map-node node-b"><i></i><span>CHOIR GALLERY</span></div>
+          <div class="map-node node-c"><i></i><span>BLACK RESERVOIR</span></div>
+          <div class="map-node node-d"><i></i><span>THE SUNKEN SEAL</span></div>
+        </div>
+        <div class="map-legend"><span><i class="legend-player"></i> CURRENT TRACE</span><span><i class="legend-shard"></i> MEMORY SHARD</span><span><i class="legend-gate"></i> SEALED PASSAGE</span></div>
+      </section>
+      <div id="end-card" class="end-card hidden"><div class="eyebrow">MEMORY TRACE COMPLETE</div><h2>Vanta remembers<br /><span>you.</span></h2><p>You reached the first seal and survived the Warden's wake. This is only the first descent.</p><button id="replay-button" class="primary-button">Descend again <span>↻</span></button></div>
+      <div id="pause-hint" class="pause-hint hidden">R restart &nbsp;·&nbsp; ESC pause</div>
+    </main>
+    <section id="depth-prototype" class="depth-prototype hidden" aria-label="Echoes of Vanta 2.5D depth lab">
+      <canvas id="depth-canvas"></canvas>
+      <div class="depth-vignette"></div>
+      <div class="depth-hud"><span class="eyebrow">PHASE 06 // LIVING WORLD SLICE</span><strong>THE CHOIR GALLERY</strong><span>ROOM TRANSITIONS / BREAKABLE SEALS / C++ WASM CORE</span></div>
+      <button id="depth-close" class="depth-close" aria-label="Close depth lab">× CLOSE LAB</button>
+      <div id="depth-status" class="depth-status">LOADING WEBGL SCENE…</div>
+    </section>
+    <script type="module" src="game.js"></script>
+  </body>
+</html>
