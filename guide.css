@@ -116,9 +116,26 @@
 #control-list > div { display:flex; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid #d9b57226; color:#d9dedc; }
 #control-list kbd { flex:none; font:600 .92em Georgia,serif; color:#f7c984; min-width:25%; }
 #depth-map #about-panel {
-  display:flex; align-items:center; background:linear-gradient(90deg,#06132111,#07132222),url(assets/vanta-pilgrim.png) 98% 65% / auto 94% no-repeat;
+  display:flex; flex-direction:column; align-items:stretch; justify-content:center; gap:18px;
+  padding-block:18px;
 }
-.about-copy { width:58%; max-width:66ch; text-shadow:0 2px 5px #020510; }
+.about-copy {
+  padding-right:34%; text-shadow:0 2px 5px #020510;
+  background:url(assets/vanta-pilgrim.png) 96% center / contain no-repeat;
+}
+#developer {
+  display:grid; grid-template-columns:clamp(88px,12vw,138px) 1fr; gap:clamp(14px,2.5vw,30px);
+  align-items:center; border-top:1px solid #ddac695c; padding-top:18px;
+}
+#developer img {
+  width:100%; height:auto; border-radius:50%; border:2px solid #e5c18b;
+  box-shadow:0 0 0 4px #14202b,0 0 0 5px #bc885d7d,0 6px 28px #0009;
+}
+#developer .byline { color:#ddc496; margin-block:2px 7px; }
+#developer .byline span { margin-inline:5px; }
+#developer a { color:#eebf7a; text-underline-offset:3px; }
+#depth-map #developer p { margin:5px 0 0; line-height:1.38; }
+#depth-map #developer p:last-child { color:#f3e6ce; }
 #about-panel h2,#journal-panel h2 { font-size:clamp(34px,3.8vw,60px); }
 #help-tip { color:#ebcd9e; }
 .mix label { display:block; margin:15px 0; }
@@ -134,7 +151,7 @@
   #depth-map button,#depth-map #map-resume { font-size:11px; padding:6px 12px; }
   .atlas-pages > section { gap:4%; padding:14px 0; }
   #depth-map #map-panel { grid-template-columns:1.35fr 1fr; }
-  #depth-map #about-panel { background-size:auto 100%,38% auto; }
+  .about-copy { background-size:32% auto; }
   #depth-map h2 { font-size:24px; }
   #depth-map h3 { font-size:19px; }
   #depth-map small { font-size:10px; }
@@ -185,8 +202,13 @@
   #depth-map footer button { flex:1; padding-inline:5px; }
   #depth-map .atlas-pages > section { display:flex; align-items:stretch; flex-direction:column; justify-content:flex-start; gap:16px; padding:15px 6px 22px; }
   .journal-intro { position:static; padding-right:0; }
-  #depth-map #about-panel { justify-content:flex-end; background:linear-gradient(0deg,#091423 52%,transparent 85%),url(assets/vanta-pilgrim.png) center top/auto 65% no-repeat; padding-top:min(30vh,270px); }
-  .about-copy { width:100%; }
+  #depth-map #about-panel { justify-content:flex-start; }
+  .about-copy { padding-right:0; background:none; }
+  #developer { display:block; padding-top:15px; }
+  #developer img { float:left; margin:4px 16px 10px 5px; width:66px; }
+  #developer .byline span { display:none; }
+  #developer a { display:block; }
+  #depth-map #developer p { clear:both; }
   #depth-map #map-panel { gap:14px; padding-top:6px; }
   .chart { height:clamp(184px,34dvh,310px); }
   .legend { margin-top:6px; font-size:12px; }

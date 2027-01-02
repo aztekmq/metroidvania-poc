@@ -11,7 +11,7 @@ const files = [
   'traversal.js','checkpoint.js','combat.js','mantle.js','landmarks.js','guide.js','guide.css','visions.js','audio.js',
   ...['flood','tide','ruins','foley'].map(name=>'assets/audio/'+name+'.mp3'),
   'touch-controls.js','environment-art.js','scenery.js','wasm/core.js','wasm/echoes_core.js','wasm/echoes_core.wasm',
-  'assets/favicon.ico','assets/models/pilgrim.glb','assets/echoes-vanta-favicon-source.png',
+  'assets/aztekmq.jpg','assets/favicon.ico','assets/models/pilgrim.glb','assets/echoes-vanta-favicon-source.png',
   'assets/ash-choir.png','assets/vanta-action-cycle.png','assets/vanta-walk-cycle.png',
   'assets/vanta-adversaries.png','assets/vanta-pilgrim.png',
   ...['floodline','reservoir','choir','sunken','relics','stonework'].map(name=>'assets/environments/'+name+'.png')

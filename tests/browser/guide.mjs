@@ -32,6 +32,9 @@ export async function checkGuide({page, diagnostics}) {
   await page.waitForFunction(()=>window.startedSounds.filter(s=>s.loop).length===3);
   await page.keyboard.press('F1');
   assert.ok(await page.locator('#about-panel').isVisible());
+  assert.match(await page.locator('#developer').innerText(),/Rob Lee[\s\S]+Middleware\/Software Engineer[\s\S]+never been a gamer[\s\S]+never even played[\s\S]+prove a point/i);
+  assert.equal(await page.locator('#developer img').evaluate(async img=>{ await img.decode(); return img.naturalWidth; }),460);
+  assert.equal(await page.locator('#developer a').getAttribute('href'),'https://github.com/aztekmq');
   await page.locator('#learn-controls').click();
   assert.match(await page.locator('#control-list').textContent(),/Space/);
   await page.locator('[data-page="map"]').click();
