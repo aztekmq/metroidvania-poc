@@ -12,6 +12,7 @@ import {checkGuide, checkTouchGuide, observeSound} from './guide.mjs';
 import {checkTouchControls} from './touch.mjs';
 import {checkpointRecovery, retryRenderer, firstJumpWindow, echoStepWindow} from './review.mjs';
 import {fullStorage,earlyBell,patrols} from './expansion.mjs';
+import {checkClimb,checkGale,checkWater} from './routes.mjs';
 import {checkParry,checkChapel} from './chapel.mjs';
 import {verifyLoop} from './loop.mjs';
 
@@ -382,6 +383,12 @@ if (browser.error) {
     ['two ordinary jumps reach the silent bell without its clapper',earlyBell],
     ['patrols and lunges stay on solid ground',patrols]
   ]) await run('expansion',name,()=>withCampaign(check,{manualTicks:true}));
+
+  for (const [name,check] of [
+    ['Chain Smith grants wall kicks across both high passes',checkClimb],
+    ['Harrier unlocks an airborne dash across the Skybridge',checkGale],
+    ['Echo arches and reservoir valve transform old crossings',checkWater]
+  ]) await run('routes',name,()=>withCampaign(check,{manualTicks:true,touch:true,viewport:{width:844,height:390}}));
 
   await run('swordplay','timed frontal parries, reflected bolts and three-hit chain',() =>
     withCampaign(checkParry,{manualTicks:true}));

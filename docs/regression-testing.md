@@ -110,6 +110,11 @@ malformed reports remain visible as triage cases rather than being discarded.
 | Distinct reproductions and transient retries | unit / review |
 | Unrecoverable save bytes | browser / saves |
 | Stale same-campaign tab overwrite | browser / saves + issue index |
+| Full storage, failed checkpoint rotation and retry | browser / expansion |
+| Bell reachable without a clapper and patrols over voids | browser / expansion |
+| Briar Chapel map position and saved Thorn Mantle | browser / swordplay |
+| Wall kicks, Gale Dash, Echo arches and the drained basin | browser / routes and unit / routes |
+| About the Developer, decoded avatar and profile link | browser / guide |
 | Warden telegraph overwrite | browser / telegraphs |
 | Narrow viewport HUD mounting | browser / responsive |
 | Health DOM churn | performance / rendering |
@@ -119,6 +124,17 @@ The backend contract records the known zero-distance discrepancy: shipped WASM
 considers distance `0` hittable for either facing, while the JavaScript
 fallback currently rejects zero distance when facing is `-1`. The unit test keeps
 that explicit rather than silently normalizing behavior.
+
+## Checking the new routes
+
+Run `VANTA_CASE=routes npm run test:browser`. The browser places the player at
+the start of each route and uses regular combat controls against the Chain
+Smith and Harrier at full health. Each fight starts in a separate campaign.
+After Continue, the checks use touch controls for the wall kicks, air dash
+and passage buttons. The reservoir case starts with Echo Step, visits both
+ends of each Echo arch, turns the valve and reloads before walking across
+all five former pits. The original campaign run still uses ordinary inputs
+from the opening to the ending.
 
 ## Adding a regression
 

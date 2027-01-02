@@ -91,6 +91,19 @@
 .chart .explored { stroke:#ecc384; stroke-width:2; }
 .chart .shortcut { stroke-dasharray:4 4; stroke:#9ac9ca; }
 .chart .lift { stroke:#ffa752; stroke-width:2; stroke-dasharray:6 3; }
+.chart .pass { stroke:#e9bb75; stroke-dasharray:2 3; stroke-width:2; }
+.chart .wind { stroke:#96e5f3; stroke-dasharray:5 3; }
+#side-rooms:not(:empty) {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(115px,45%),1fr)); gap:6px; margin:12px 0;
+}
+#depth-map #side-rooms button {
+  padding:5px 3px; background:linear-gradient(#132331cc,#060f1bcc); color:#c2d1d9;
+  text-transform:none; letter-spacing:0; font-size:13px;
+}
+#side-rooms span { display:block; font-size:11px; color:#9bcac9; }
+#depth-map #side-rooms .known { color:#f2ce92; }
+#depth-map #side-rooms .here { background:#4b3927; color:ivory; }
+#depth-map #side-rooms button:is([aria-pressed=true],:hover) { border-color:#fff2c2; }
 #rooms { display:grid; grid-template:repeat(4,1fr) / repeat(6,1fr); }
 #depth-map #rooms button { position:relative; display:grid; place-items:center; background:none; border:none; border-radius:5px; padding:0; font-size:15px; min-height:0; font-weight:normal; letter-spacing:0; }
 #rooms span {

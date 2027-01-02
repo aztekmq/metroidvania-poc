@@ -67,6 +67,14 @@ export async function checkChapel({page,diagnostics}) {
   await tap('passage');
   const entered=await step(1);
   assert.ok(entered.inChapel && !entered.groveLit && entered.foes[0].type==='cantor');
+  await page.locator('.touch-map').tap();
+  assert.equal(await page.locator('#rooms .here').count(),0);
+  const chapel=page.locator('#side-rooms .here[data-side="chapel"]');
+  assert.match(await chapel.innerText(),/Briar Chapel/i);
+  await page.locator('[data-room="4"]').tap();
+  await chapel.tap();
+  assert.match(await page.locator('#room-card').innerText(),/Briar Chapel[\s\S]+Thorn Mantle/i);
+  await page.locator('#map-resume').tap();
   await page.keyboard.down('d');
   await step(172);
   await tap('parry');

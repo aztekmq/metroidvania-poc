@@ -1,3 +1,5 @@
+import {permanent,validRoutes} from './routes.js';
+
 // Checkpoints contain permanent discoveries. Position, health and revision
 // may change when backtracking, but a later save cannot forget a discovery.
 export const SAVE_VERSION = 2;
@@ -17,6 +19,7 @@ export function validCheckpoint(save, rooms, designs) {
       !flags.every(key=>typeof p[key] === 'boolean') || !p.visited[0] || !p.visited[save.roomIndex]) return false;
   // The Thorn Mantle was added after version 2 shipped.
   if ('thornMantle' in p && (typeof p.thornMantle !== 'boolean' || (p.thornMantle && !p.brokenWalls[4]))) return false;
+  if (!validRoutes(p)) return false;
   if (p.shards !== count(p.collectedShards) ||
       p.echoStep !== p.bellFound || p.liftOpen !== p.bellRung || p.memory !== p.bellRung ||
       (p.echoStep && !seals[17]) || (p.bellRung && !(p.echoStep && p.visited[8])) ||
@@ -56,6 +59,7 @@ export function preservesProgress(next, previous) {
   return next.campaignId === previous.campaignId && (!previous.depthComplete || next.depthComplete) &&
     (!previous.progress.thornMantle || next.progress.thornMantle) &&
     retains(next.roomSealBroken,previous.roomSealBroken) &&
+    permanent.every(key=>!previous.progress[key] || next.progress[key]) &&
     flags.every(key=>!previous.progress[key] || next.progress[key]) &&
     arrays.every(key=>retains(next.progress[key],previous.progress[key]));
 }

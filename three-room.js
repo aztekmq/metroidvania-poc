@@ -1,3 +1,6 @@
+import {keeperStep} from './keepers.js';
+import {chambers, permanent, routeProgress, highRoute, drains, skyGap, crossing, resetTravel, kickOff, galeDash, travel} from './routes.js';
+import {buildRouteArt, animateRouteArt} from './route-art.js';
 import {lightGrove} from './landmarks.js';
 import {createMantle} from './mantle.js';
 import {swordplay, advanceSword, raiseGuard, parry, swing, strikeDamage} from './combat.js';
@@ -40,6 +43,7 @@ let attackMissReported = false;
 const attackHitTargets = new Set();
 let previousFace = 1;
 let landingPulse = 0;
+let strideDistance = 0;
 let turnTimer = 0;
 let hurtTimer = 0;
 let recoveryTimer = 0;
@@ -54,8 +58,9 @@ let enemy;
 const enemies = [];
 const projectiles = [];
 let roomIndex = 0;
-let inChapel = false;
-const chapel = {id:4, theme:'choir', name:'BRIAR CHAPEL', region:'MOSS GALLERY', layout:'chapel'};
+let sideRoom = null;
+let ascent;
+let travelMode = '';
 const sword = swordplay();
 let guardArc, mantle;
 let chapelDoor;
@@ -178,7 +183,7 @@ const ROOM_GAPS = [
 ];
 const roomSealBroken = Array.from({length: CAMPAIGN_ROOMS.length}, () => false);
 let depthComplete = false;
-const labProgress = {visited: Array.from({length: CAMPAIGN_ROOMS.length}, (_, index) => index === 0), shards: 0, collectedShards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), brokenWalls: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), optionalRewards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, thornMantle:false, bossDefeated: false};
+const labProgress = {...routeProgress(),visited: Array.from({length: CAMPAIGN_ROOMS.length}, (_, index) => index === 0), shards: 0, collectedShards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), brokenWalls: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), optionalRewards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, thornMantle:false, bossDefeated: false};
 let simCore;
 const keys = new Set();
 let touchPad;
@@ -190,8 +195,8 @@ function releaseInputs() {
 // Use the same availability check for the prompt and the actual transition.
 function availablePassage() {
   if (!heroState.grounded) return '';
-  if (inChapel) return heroState.x < -6.2 ? 'leave' : '';
-  if (roomIndex === 4 && labProgress.brokenWalls[4] && heroState.x < -6.2) return 'chapel';
+  const portal=crossing(roomIndex,labProgress,heroState,sideRoom);
+  if (portal || sideRoom) return portal?.label || '';
   if (roomIndex === 8 && labProgress.liftOpen && Math.abs(heroState.x - 7.25) < 1.35) return 'e';
   if (Math.abs(heroState.x) <= 6.2) return '';
   const room = currentRoom();
@@ -203,6 +208,7 @@ function updateTouchControls() {
 }
 
 const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'};
+resetTravel(heroState);
 function earnedMaxHp() {
   return 3 + labProgress.collectedShards.filter(Boolean).length + labProgress.optionalRewards.filter(Boolean).length;
 }
@@ -222,7 +228,7 @@ const palette = {
   steel: 0x496b77
 };
 
-function currentRoom() { return inChapel ? chapel : CAMPAIGN_ROOMS[roomIndex] || CAMPAIGN_ROOMS[0]; }
+function currentRoom() { return sideRoom || CAMPAIGN_ROOMS[roomIndex] || CAMPAIGN_ROOMS[0]; }
 function gapAt(x) { return roomGaps.find(gap => x >= gap.left && x <= gap.right); }
 
 function createCampaignId() {
@@ -320,14 +326,15 @@ function saveCampaign() {
       roomIndex,
       hero: {
         // Continue just outside the optional fight, on safe ground.
-        x: inChapel ? -6.9 : heroState.x,
-        y: inChapel ? 0 : heroState.y,
+        x: sideRoom ? sideRoom.doors[roomIndex] : heroState.x,
+        y: sideRoom ? 0 : heroState.y,
         hp: heroState.hp,
         maxHp: Math.max(heroState.maxHp, 3 + mergedShards + mergedOptionalRewards.filter(Boolean).length, Number(previous?.hero?.maxHp) || 3)
       },
       roomSealBroken: roomSealBroken.map((broken, index) => Boolean(broken || previous?.roomSealBroken?.[index])),
       progress: {
         ...labProgress,
+        ...Object.fromEntries(permanent.map(key=>[key,mergeFlags(labProgress[key],previousProgress[key])])),
         visited: mergeArray(labProgress.visited, previousProgress.visited),
         collectedShards: mergedCollectedShards,
         brokenWalls: mergeArray(labProgress.brokenWalls, previousProgress.brokenWalls),
@@ -400,7 +407,7 @@ function loadCampaign() {
   try {
     const saved = readCampaignSave();
     if (!saved || !Array.isArray(saved.roomSealBroken) || !saved.progress) return false;
-    inChapel = false;
+    sideRoom = null;
     Object.assign(sword,swordplay());
     Object.assign(heroState,{attack:0,attackCooldown:0,hitCooldown:0,dash:0,dashCooldown:0,dashInvuln:0,jumpsUsed:0});
     hurtTimer = attackElapsed = landingPulse = recoveryTimer = 0;
@@ -418,7 +425,7 @@ function loadCampaign() {
     saved.progress.brokenWalls?.slice(0, labProgress.brokenWalls.length).forEach((broken, index) => { labProgress.brokenWalls[index] = Boolean(broken); });
     labProgress.optionalRewards.fill(false);
     saved.progress.optionalRewards?.slice(0, labProgress.optionalRewards.length).forEach((collected, index) => { labProgress.optionalRewards[index] = Boolean(collected); });
-    Object.assign(labProgress, {
+    Object.assign(labProgress,routeProgress(saved.progress), {
       shards: labProgress.collectedShards.filter(Boolean).length,
       echoStep: Boolean(saved.progress.echoStep), bellFound: Boolean(saved.progress.bellFound),
       bellRung: Boolean(saved.progress.bellRung), liftOpen: Boolean(saved.progress.liftOpen),
@@ -662,9 +669,16 @@ function makeEnemy(type, startX) {
   const group = new THREE.Group();
   const boss = type === 'warden';
   const cantor = type === 'cantor';
-  const maxHp = cantor ? 10 : boss ? 12 : type === 'sentinel' ? 4 : 3;
-  const height = cantor ? 3.45 : boss ? 3.85 : type === 'sentinel' ? 2.55 : 2.4;
-  const visual = createCharacter(cantor ? 'sentinel' : type, height, 4);
+  const keeper=Boolean(sideRoom?.foe);
+  const smith=type==='smith', harrier=type==='harrier';
+  const maxHp = smith ? 8 : harrier ? 7 : cantor ? 10 : boss ? 12 : type === 'sentinel' ? 4 : 3;
+  const height = smith ? 3.55 : harrier ? 3.2 : cantor ? 3.45 : boss ? 3.85 : type === 'sentinel' ? 2.55 : 2.4;
+  const skin = smith ? 'warden' : harrier || cantor ? 'sentinel' : type;
+  const visual = createCharacter(skin,height,4);
+  if (harrier) {
+    const halo = paint(group,'seal',0,2.25,{width:3.8,z:-.56,color:0x8aaeff,order:1});
+    glow(halo,0x7ebcff,4.2,0,.9,3);
+  }
   if (cantor) {
     const halo = paint(group,'seal',0,2.65,{width:3.5,z:-.55,color:0x7ae7ba,order:2});
     glow(halo,0x43ffd9,5,0,.68,3);
@@ -672,7 +686,7 @@ function makeEnemy(type, startX) {
   visual.position.set(0, 0, 0);
   group.add(visual);
   const bar = new THREE.Group();
-  const width = boss || cantor ? 2.4 : 1.45;
+  const width = boss || keeper ? 2.4 : 1.45;
   box(bar, [width + .08, .1, .04], [0, 0, 0], material(0x130d1b));
   const color = cantor ? palette.cyan : boss ? palette.gold : palette.pink;
   const fill = box(bar, [width, .055, .045], [0, 0, .03], material(color, color, .8));
@@ -681,7 +695,7 @@ function makeEnemy(type, startX) {
   group.add(bar);
   group.position.set(startX, 0, .48);
   group.userData = {
-    type, boss, cantor, stagger:0, hp: maxHp, maxHp, bar, fill, visual, hit: 0, cooldown: boss ? .8 : 0,
+    type, skin, boss, cantor, keeper, stagger:0, hp: maxHp, maxHp, bar, fill, visual, hit: 0, cooldown: boss ? .8 : 0,
     pattern: 0, counterWindow: 0, counterPromptDelay: 0, counterPrompted: false,
     west, east, patrol: startX, spawnId: boss ? 'warden-arena' : `${type}-room-${roomIndex}`,
     state: 'rest', stateTime: 0, attackDirection: 1, testStationary: false
@@ -690,16 +704,18 @@ function makeEnemy(type, startX) {
 }
 
 function updateCharacterArt() {
-  const pose = sword.guard ? 'ready' : pilgrimPose({
+  const bracing = heroState.grounded && !heroState.attack && !hurtTimer &&
+    (turnTimer>.07 || (landingPulse>0 && landingPulse<.055) || recoveryTimer>0);
+  const pose = sword.guard || bracing ? 'ready' : pilgrimPose({
     hurt: hurtTimer > 0, attacking: heroState.attack > 0, phase: attackElapsed / .42,
     airborne: !heroState.grounded || heroState.dash > 0, landing: landingPulse > 0,
-    walking: Math.abs(heroState.vx) > .45, time: simulationTime, turning: turnTimer > 0
+    walking: Math.abs(heroState.vx) > .45, strideDistance, time: simulationTime, turning: turnTimer > 0
   });
   setPose(pilgrimArt, pose, heroState.face);
   // The GLB supplies the attack sockets. The artwork already includes the sword.
   hero.visible = !pilgrimArt.visible;
   pilgrimArt.position.set(heroState.x, heroState.y, .48);
-  pilgrimArt.material.color.setHex(hurtTimer > 0 ? 0xff958c : sword.flash ? 0x92ffed : 0xffffff);
+  pilgrimArt.material.color.setHex(hurtTimer > 0 ? 0xff958c : sword.flash || heroState.galeTime ? 0x92ffed : 0xffffff);
   guardArc.visible = Boolean(sword.guard || sword.flash);
   if (guardArc.visible) {
     const wave = sword.flash ? 1-sword.flash/.3 : 0;
@@ -711,13 +727,13 @@ function updateCharacterArt() {
   for (const foe of enemies) {
     const {type, state, visual, hit, hp, maxHp, boss, cooldown, counterWindow, attackDirection} = foe.userData;
     const direction = state === 'lunge' || state === 'windup' ? attackDirection : Math.sign(heroState.x - foe.position.x) || 1;
-    let pose = type === 'cantor' ? 'sentinel' : type;
+    let pose = foe.userData.skin;
     if (pose === 'sentinel' && (state === 'windup' || (state === 'recovery' && foe.userData.stateTime > .34))) pose = 'casting';
-    if (boss && (cooldown < .36 || counterWindow > .56)) pose = 'raised';
+    if ((boss && (cooldown < .36 || counterWindow > .56)) || (type==='smith' && state==='windup')) pose = 'raised';
     setPose(visual, pose, direction);
-    visual.material.color.setHex(hit > 0 ? 0xff9786 : foe.userData.stagger ? 0x71ffeb : state === 'windup' ? 0xffcb7f : foe.userData.cantor ? 0x91ffcf : 0xffffff);
+    visual.material.color.setHex(hit > 0 ? 0xff9786 : foe.userData.stagger ? 0x71ffeb : state === 'windup' ? 0xffcb7f : foe.userData.cantor ? 0x91ffcf : type==='smith' ? 0xffb477 : type==='harrier' ? 0x9bcfff : 0xffffff);
     visual.rotation.z = state === 'windup' ? direction * .04 : state === 'lunge' ? -direction * .07 : 0;
-    foe.userData.bar.visible = boss || foe.userData.cantor || hp < maxHp;
+    foe.userData.bar.visible = boss || foe.userData.keeper || hp < maxHp;
   }
 }
 
@@ -783,13 +799,13 @@ function updateBellVisual(dt) {
 }
 
 function updateScore() {
-  scoreMode((inChapel ? !labProgress.thornMantle : roomIndex === 21 && !labProgress.bossDefeated) && !inVision(), depthMapOpen && !inVision());
+  scoreMode((sideRoom ? Boolean(sideRoom.foe && !labProgress[sideRoom.reward]) : roomIndex === 21 && !labProgress.bossDefeated) && !inVision(), depthMapOpen && !inVision());
 }
 
 function setGuide(page) {
   releaseInputs();
   depthMapOpen = Boolean(page);
-  if (page) openGuide(page, CAMPAIGN_ROOMS, ROOM_DESIGNS, roomIndex, labProgress, roomSealBroken, depthComplete, () => setGuide(null));
+  if (page) openGuide(page, CAMPAIGN_ROOMS, ROOM_DESIGNS, roomIndex, labProgress, roomSealBroken, depthComplete, () => setGuide(null),sideRoom);
   else closeGuide();
   updateTouchControls();
   updateScore();
@@ -836,9 +852,9 @@ function clearRoomEnemies() {
 
 function spawnRoomEnemies(index) {
   clearRoomEnemies();
-  if (inChapel) {
-    if (!labProgress.thornMantle) {
-      enemy = makeEnemy('cantor',2.1);
+  if (sideRoom) {
+    if (sideRoom.foe && !labProgress[sideRoom.reward]) {
+      enemy = makeEnemy(sideRoom.foe,2.1);
       enemies.push(enemy);
       scene.add(enemy);
     }
@@ -866,11 +882,11 @@ function spawnRoomEnemies(index) {
   }
 }
 
-function moveToRoom(target, spawnX = -8.3, reason = 'DESCENT CONTINUES', enterChapel = false) {
+function moveToRoom(target, spawnX = -8.3, reason = 'DESCENT CONTINUES', area = null) {
   if (saveLocked || saveError.open) return false;
   const destination = CAMPAIGN_ROOMS[target];
   if (!destination) return false;
-  inChapel = enterChapel;
+  sideRoom = area;
   roomIndex = destination.id;
   Object.assign(sword,swordplay());
   waitingAfterFall = false;
@@ -893,7 +909,7 @@ function moveToRoom(target, spawnX = -8.3, reason = 'DESCENT CONTINUES', enterCh
 }
 
 function resetCampaign() {
-  inChapel = false;
+  sideRoom = null;
   Object.assign(sword,swordplay());
   pendingStart = {};
   campaignId = createCampaignId();
@@ -910,7 +926,7 @@ function resetCampaign() {
   labProgress.collectedShards.fill(false);
   labProgress.brokenWalls.fill(false);
   labProgress.optionalRewards.fill(false);
-  Object.assign(labProgress, {shards: 0, echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, thornMantle:false, bossDefeated: false});
+  Object.assign(labProgress,routeProgress(), {shards: 0, echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, thornMantle:false, bossDefeated: false});
   depthComplete = false;
   victoryOverlayOpen = false;
   depthMapOpen = false;
@@ -924,9 +940,14 @@ function resetCampaign() {
 }
 
 function buildRoom(index) {
-  const room = inChapel ? chapel : CAMPAIGN_ROOMS[index] || CAMPAIGN_ROOMS[0];
+  const room = sideRoom ? {...sideRoom,id:index} : CAMPAIGN_ROOMS[index] || CAMPAIGN_ROOMS[0];
+  if (sideRoom) labProgress[sideRoom.key+'Visited']=true;
+  ascent=sideRoom ? null : highRoute(index);
+  resetTravel(heroState);
+  travelMode='';
   roomIndex = room.id;
   mantle?.reset();
+  landingPulse = strideDistance = 0;
   labProgress.visited[room.id] = true;
   bellWaves.splice(0).forEach(wave => disposeObject3D(wave.mesh));
   bellWarmPulse = 0;
@@ -950,17 +971,20 @@ function buildRoom(index) {
   dressRoom(roomDecor, room, roomSealBroken[index],labProgress);
   chapelDoor = null;
   if (index === 4) {
-    chapelDoor = gateAt(-7.7,inChapel || labProgress.brokenWalls[4]);
+    chapelDoor = gateAt(-7.7,Boolean(sideRoom) || labProgress.brokenWalls[4]);
     chapelDoor.userData.light.material.color.setHex(0x77ffcd);
     roomDecor.add(chapelDoor);
   }
-  const design = inChapel ? {} : ROOM_DESIGNS[index] || ROOM_DESIGNS[0];
-  roomGaps = (inChapel ? [] : ROOM_GAPS[index] || []).map(gap => ({
+  const restored = !sideRoom && labProgress.drained && drains.includes(index);
+  const design = sideRoom ? {} : ROOM_DESIGNS[index] || ROOM_DESIGNS[0];
+  const gaps = sideRoom?.key==='span' ? [skyGap] : sideRoom || restored ? [] : ROOM_GAPS[index];
+  roomGaps = gaps.map(gap => ({
     ...gap,
     crossed: heroState.x > gap.right
   }));
   addFloor(roomDecor, roomGaps);
-  if (index < 2) markJump(roomDecor,roomGaps[0]);
+  if (index < 2 && roomGaps.length) markJump(roomDecor,roomGaps[0]);
+  buildRouteArt(roomDecor,index,sideRoom,labProgress,ascent,restored,ROOM_GAPS[index]);
   const collapsePlatforms = design.collapse || [];
   const permanentPlatforms = (design.platforms || []).filter(platform => !collapsePlatforms.some(collapse =>
     Math.abs(collapse.y - platform.y) < .05 && collapse.left === platform.left && collapse.right === platform.right
@@ -968,10 +992,11 @@ function buildRoom(index) {
   roomPlatforms = [...permanentPlatforms, ...(design.moving || []), ...collapsePlatforms].map(platform => ({
     ...platform, baseLeft: platform.left, baseRight: platform.right, active: true, collapseTimer: 0
   }));
+  if (ascent) roomPlatforms.push({...ascent.ledge,active:true,collapseTimer:0});
   roomPlatforms.forEach(platform => {
     platform.mesh = addLedge(roomDecor, platform);
   });
-  roomHazards = (design.hazards || []).map(hazard => {
+  roomHazards = (restored ? [] : design.hazards || []).map(hazard => {
     addHazard(roomDecor, hazard, roomGaps);
     return {...hazard};
   });
@@ -1127,9 +1152,9 @@ function applyImpact(target,damage) {
       status.textContent = `${design?.breakable?.optionalReward?.toUpperCase() || 'HIDDEN CHAMBER'} REVEALED`;
       saveCampaign();
     }
-    if (target.userData.cantor) {
-      labProgress.thornMantle = true;
-      lightGrove(roomDecor);
+    if (target.userData.keeper) {
+      labProgress[sideRoom.reward] = true;
+      if (sideRoom===chambers.chapel) lightGrove(roomDecor);
       heroState.hp = heroState.maxHp;
       updateScore();
       effect('bell');
@@ -1165,7 +1190,7 @@ function applyImpact(target,damage) {
     saveCampaign();
   }
   emitImpactBurst(target.position, target.userData.kind === 'seal' ? palette.gold : target.userData.kind === 'wall' ? palette.pink : palette.cyan);
-  if (target.userData.cantor && target.userData.hp <= 0) status.textContent = 'THORN MANTLE EQUIPPED // PARRIES RESTORE VITALITY';
+  if (target.userData.keeper && target.userData.hp <= 0) status.textContent = sideRoom.item.toUpperCase()+' ACQUIRED // WEST ARCH TO RETURN';
   else if (target.userData.kind === 'wall' && target.userData.hp <= 0) status.textContent = `${label} BROKEN // HIDDEN CHAMBER OPEN`;
   else if (target.userData.hp) status.textContent = `${label} HIT // ${target.userData.hp} VITALITY REMAINING`;
   else if (target.userData.kind !== 'seal') status.textContent = `${label} DEFEATED // ROOM CLEAR`;
@@ -1184,9 +1209,11 @@ function tryParry(sourceX,foe) {
 function respawnLabHero(reason) {
   deathCount += 1;
   mantle.reset();
+  landingPulse = strideDistance = 0;
   Object.assign(sword,swordplay());
-  if (inChapel && !labProgress.thornMantle) {
-    spawnRoomEnemies(4);
+  resetTravel(heroState);
+  if (sideRoom?.foe && !labProgress[sideRoom.reward]) {
+    spawnRoomEnemies(roomIndex);
     lastSafeFooting = {x:-6.8,y:0};
   }
   effect('fall');
@@ -1260,10 +1287,23 @@ function addBolt(mesh) {
   scene.add(mesh);
 }
 
+function keeperBolt(foe,direction,y,speed,groundWave) {
+  const color=groundWave ? palette.pink : y>2 ? palette.cyan : palette.gold;
+  const orb=new THREE.Mesh(new THREE.SphereGeometry(groundWave ? .22 : .14,12,10),material(color,color,1.55));
+  orb.position.set(foe.position.x,y,.2);
+  addBolt(orb);
+  effect('bolt');
+  projectiles.push({mesh:orb,vx:direction*speed,vy:0,gravity:0,life:4,spawnId:foe.userData.spawnId,groundWave});
+}
+function tellKeeper(message) {
+  status.textContent=message;
+  effect('warning');
+}
+
 function updateEnemyAI(dt, elapsed) {
   for (const foe of enemies) {
     if (!foe.visible || foe.userData.hp <= 0) continue;
-    if (foe.userData.cantor && heroState.x < -6.2 && foe.userData.state==='rest' && !foe.userData.stagger) continue;
+    if (foe.userData.keeper && heroState.x < -6.2 && foe.userData.state==='rest' && !foe.userData.stagger) continue;
     if (foe.userData.stagger > 0) {
       foe.userData.stagger = Math.max(0,foe.userData.stagger-dt);
       foe.userData.hit = Math.max(0,foe.userData.hit-dt);
@@ -1274,7 +1314,11 @@ function updateEnemyAI(dt, elapsed) {
     foe.userData.counterWindow = Math.max(0, (foe.userData.counterWindow || 0) - dt);
     foe.userData.counterPromptDelay = Math.max(0, (foe.userData.counterPromptDelay || 0) - dt);
     const dx = hero.position.x - foe.position.x;
-    if (foe.userData.type === 'warden') {
+    if (foe.userData.keeper && !foe.userData.cantor) {
+      const hp = heroState.hp;
+      keeperStep(foe,heroState,dt,elapsed,keeperBolt,tryParry,tellKeeper);
+      if (heroState.hp<hp) hurtTimer=.18;
+    } else if (foe.userData.type === 'warden') {
       const phase = foe.userData.hp <= 4 ? 3 : foe.userData.hp <= 8 ? 2 : 1;
       if (foe.userData.counterWindow > 0 && foe.userData.counterPromptDelay <= 0 && !foe.userData.counterPrompted) {
         foe.userData.counterPrompted = true;
@@ -1401,7 +1445,7 @@ function updateEnemyAI(dt, elapsed) {
       point.x += shot.vx*dt;
       point.y += shot.vy*dt;
       shot.vy += shot.gravity*dt;
-      if (source?.userData.cantor && !source.visible) shot.life = 0;
+      if (source?.userData.keeper && !source.visible) shot.life = 0;
       else if (Math.abs(point.x-hero.position.x)<.35 && Math.abs(point.y-hero.position.y-1.3)<.72) {
         const blocked = !shot.groundWave && !shot.gravity && tryParry(point.x,source);
         if (blocked) {
@@ -1450,10 +1494,13 @@ function renderWorld(dt) {
   const halfWidth = (camera.position.z-.48) * Math.tan(camera.fov*Math.PI/360) * camera.aspect;
   const margin = Math.max(0, halfWidth - (touchPad ? Math.max(2.35,halfWidth*.56) : 1.95));
   camera.position.x = THREE.MathUtils.clamp(camera.position.x, heroState.x-margin, heroState.x+margin);
-  camera.position.y = (touchPad ? 2.67 : 3.08) - pointerY*.2;
+  const rise = Math.max(0,heroState.y-1.45);
+  const cameraY = (touchPad ? 2.67 : 3.08) + rise*.87 - pointerY*.2;
+  camera.position.y = cameraNeedsSnap ? cameraY : THREE.MathUtils.damp(camera.position.y,cameraY,9,dt);
   camera.rotation.set(0,0,0);
   cameraNeedsSnap = false;
   animateScenery(roomDecor,camera,simulationTime);
+  animateRouteArt(roomDecor,simulationTime);
   renderer.render(scene,camera);
 }
 
@@ -1661,9 +1708,16 @@ async function setup() {
     if (key === '`') { document.querySelector('#depth-debug')?.classList.toggle('hidden'); return; }
     if (depthMapOpen) return;
     if (['escape', 'f1', '?', 'i', ' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'k', 'l', 'shift', 'e'].includes(key)) waitingAfterFall = false;
-    if (key === 'e' && ['chapel','leave'].includes(availablePassage())) {
-      effect('page');
-      moveToRoom(4,-6.8,inChapel ? 'RETURN TO THE GALLERY' : labProgress.thornMantle ? 'THE CHAPEL IS STILL' : 'BRIAR CANTOR',!inChapel);
+    const portal=key==='e' && crossing(roomIndex,labProgress,heroState,sideRoom);
+    if (portal) {
+      if (portal.valve) {
+        labProgress.drained=true;
+        effect('bell');
+        moveToRoom(12,6.4,'BASIN DRAINED // PUMP LIFT ONLINE');
+      } else {
+        effect('page');
+        moveToRoom(portal.to,portal.at,portal.door?.title || portal.label.toUpperCase(),portal.door);
+      }
       return;
     }
     if (key === 'e' && availablePassage() === 'e') {
@@ -1700,15 +1754,24 @@ async function setup() {
       attackPulse = .55;
     }
     if (key === ' ' || key === 'w' || key === 'arrowup') {
-      if (heroState.grounded) { effect('jump'); heroState.vy = LEAP; heroState.grounded = false; heroState.onBalcony = false; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Takeoff'; jumpPulse = 1; }
-      else if (labProgress.echoStep && heroState.jumpsUsed < 1) { effect('echo'); heroState.vy = LEAP; heroState.jumpsUsed = 1; heroState.jumpPhase = 'Takeoff'; status.textContent = 'ECHO STEP // SECOND JUMP'; }
+      if (heroState.climbing) {
+        kickOff(heroState);
+        effect('jump');
+      } else if (heroState.grounded) { effect('jump'); heroState.vy = LEAP; heroState.grounded = false; heroState.onBalcony = false; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Takeoff'; jumpPulse = 1; }
+      else if (labProgress.echoStep && !heroState.galeTime && heroState.jumpsUsed < 1) { effect('echo'); heroState.vy = LEAP; heroState.jumpsUsed = 1; heroState.jumpPhase = 'Takeoff'; status.textContent = 'ECHO STEP // SECOND JUMP'; }
     }
     if ((key === 'l' || key === 'shift') && heroState.dash <= 0 && heroState.dashCooldown <= 0) {
+      if (!heroState.grounded) {
+        if (!labProgress.gale || heroState.airSpent || heroState.climbing || heroState.y<0) return;
+        galeDash(heroState,movementAxis());
+        effect('echo');
+      } else {
+        heroState.dash = .18;
+        heroState.dashInvuln = .24;
+        heroState.dashCooldown = 1.05;
+      }
       effect('dash');
       sword.guard = 0;
-      heroState.dash = .18;
-      heroState.dashInvuln = .24;
-      heroState.dashCooldown = 1.05;
       attackCanDamage = false;
     }
     if (keyboard) keys.add(key);
@@ -1736,7 +1799,7 @@ async function setup() {
     updateTouchControls();
     const safeJump = roomIndex === 0 && heroState.x > 2.5 && heroState.x < roomGaps[0].left &&
       runningJump(simCore,heroState,roomGaps[0],roomHazards[0]);
-    teach(roomIndex,labProgress,heroState,roomGaps[0],enemies[0],roomSeal,waitingAfterFall,availablePassage(),depthComplete,safeJump,sword,inChapel);
+    teach(roomIndex,labProgress,heroState,roomGaps[0],enemies[0],roomSeal,waitingAfterFall,availablePassage(),depthComplete,safeJump,sword,sideRoom);
     const path = roomDecor.userData.jumpPath;
     if (path) path.visible = learningGap(roomIndex,labProgress) && heroState.x < roomGaps[0].right;
     const gripPoint = new THREE.Vector3();
@@ -1746,7 +1809,9 @@ async function setup() {
     const warden = enemies.find(foe => foe.userData.boss);
     window.__prompt03Metrics = {
       tick: Math.round(simulationTime / FIXED_DT),
-      ...(manualTicks && {guard:sword.guard,parryFlash:sword.flash,combo:sword.combo,chain:sword.chain,inChapel,
+      ...(manualTicks && {guard:sword.guard,parryFlash:sword.flash,combo:sword.combo,chain:sword.chain,inChapel:sideRoom===chambers.chapel,
+        area:sideRoom?.key || null,hooks:labProgress.hooks,gale:labProgress.gale,drained:labProgress.drained,
+        climbing:heroState.climbing,travelMode,passage:availablePassage(),
         thornMantle:labProgress.thornMantle,groveLit:roomDecor.userData.grove?.lit,foes:enemies.map(({userData:f,position})=>
           ({type:f.type,x:position.x,hp:f.hp,stagger:f.stagger,state:f.state}))}),
       vx: heroState.vx, vy: heroState.vy,
@@ -1803,6 +1868,11 @@ async function setup() {
     };
   }
 
+  function movementAxis() {
+    return (keys.has('d') || keys.has('arrowright') || touchPad?.right ? 1 : 0)
+      - (keys.has('a') || keys.has('arrowleft') || touchPad?.left ? 1 : 0);
+  }
+
   function simulateTick() {
     const dt = FIXED_DT;
     const elapsed = simulationTime;
@@ -1812,12 +1882,21 @@ async function setup() {
     const beforeHealth = heroState.hp;
     const inAir = !heroState.grounded;
     const parts = hero.userData.parts;
-    const axis = (keys.has('d') || keys.has('arrowright') || touchPad?.right ? 1 : 0)
-      - (keys.has('a') || keys.has('arrowleft') || touchPad?.left ? 1 : 0);
-    if (axis && axis !== heroState.face) { previousFace = heroState.face; heroState.face = axis; turnTimer = .14; }
+    const axis=movementAxis();
+    travelMode=travel(heroState,axis,dt,labProgress.hooks && ascent?.need==='hooks');
+    if (!travelMode && axis && axis !== heroState.face) { previousFace = heroState.face; heroState.face = axis; turnTimer = .14; }
     const speed = heroState.dash > 0 ? 11 : RUN;
-    heroState.vx = simCore.stepHorizontal(heroState.vx, axis, dt, speed);
+    if (!travelMode) heroState.vx = simCore.stepHorizontal(heroState.vx, axis, dt, speed);
     heroState.x += heroState.vx * dt;
+    if (travelMode==='dash' && !heroState.galeTime) heroState.vx=heroState.dashFace*RUN;
+    // The updraft only parts when a Gale Dash passes through it.
+    if (sideRoom===chambers.span && beforeX*heroState.x<=0 && beforeX!==heroState.x &&
+        (travelMode!=='dash' || heroState.y<.35)) {
+      heroState.x=Math.sign(beforeX)*.08;
+      heroState.vx=0;
+      heroState.vy=Math.min(-1,heroState.vy);
+      status.textContent='HEADWIND // DASH THROUGH THE LIGHT';
+    }
     heroState.x = THREE.MathUtils.clamp(heroState.x, -8.8, 8.8);
     const activeRoom = currentRoom();
     for (const platform of roomPlatforms) {
@@ -1847,7 +1926,8 @@ async function setup() {
       for (const gap of roomGaps) if (heroState.x > gap.right) gap.crossed = true;
     }
     if (heroState.x > 8.7) {
-      if (activeRoom.right == null) {
+      if (sideRoom===chambers.span) moveToRoom(16,5.55,'SKYBRIDGE');
+      else if (activeRoom.right == null) {
         if (roomIndex === CAMPAIGN_ROOMS.length - 1 && labProgress.bossDefeated) {
           depthComplete = true;
           labProgress.memory = true;
@@ -1875,8 +1955,8 @@ async function setup() {
         moveToRoom(activeRoom.right, -8.3);
       }
     }
-    if (heroState.x < -8.7 && activeRoom.id > 0) {
-      if (inChapel) moveToRoom(4,-6.8,'RETURN TO THE GALLERY');
+    if (heroState.x < -8.7 && (sideRoom || activeRoom.id > 0)) {
+      if (sideRoom) moveToRoom(sideRoom===chambers.span ? 7 : roomIndex,sideRoom===chambers.span ? 4.85 : sideRoom.doors[roomIndex]+.9,'RETURN');
       else moveToRoom(activeRoom.id - 1, 8.3, 'BACKTRACK');
     }
     heroState.dash = Math.max(0, heroState.dash - dt);
@@ -1885,11 +1965,11 @@ async function setup() {
     heroState.attack = Math.max(0, heroState.attack - dt);
     heroState.attackCooldown = Math.max(0, heroState.attackCooldown - dt);
     heroState.hitCooldown = waitingAfterFall ? dt : Math.max(0, heroState.hitCooldown - dt);
-    const standingPlatform = roomPlatforms.find(platform => platform.active && heroState.x >= platform.left && heroState.x <= platform.right);
-    if (heroState.grounded && heroState.onBalcony && (!standingPlatform || Math.abs(standingPlatform.y - heroState.platformY) > .02)) {
+    const standingPlatform = roomPlatforms.find(platform => platform.active && heroState.x >= platform.left && heroState.x <= platform.right && Math.abs(platform.y-heroState.platformY)<.02);
+    if (heroState.grounded && heroState.onBalcony && !standingPlatform) {
       heroState.grounded = false; heroState.onBalcony = false; heroState.platformY = 0; heroState.vy = -.1;
     }
-    if (!heroState.grounded) {
+    if (!heroState.grounded && travelMode!=='climb' && travelMode!=='dash') {
       const previousY = heroState.y;
       heroState.vy = simCore.stepVertical(heroState.vy, GRAVITY, dt);
       heroState.y += heroState.vy * dt;
@@ -1916,6 +1996,7 @@ async function setup() {
         }
       }
     }
+    if (heroState.grounded) heroState.airSpent=false;
     if (!heroState.grounded && heroState.jumpPhase === 'Takeoff' && heroState.vy < 5.2) heroState.jumpPhase = 'Ascent';
     if (!heroState.grounded && heroState.vy <= 2.2 && heroState.vy >= -2.2) heroState.jumpPhase = 'Apex';
     if (!heroState.grounded && heroState.vy < -2.2) heroState.jumpPhase = 'Fall';
@@ -2020,12 +2101,19 @@ async function setup() {
     updateImpactBursts(dt);
     updateEnemyAI(dt, elapsed);
     if (heroState.hp < beforeHealth) {
+      recoveryTimer = .26;
       sword.chain = sword.guard = 0;
       effect('hurt');
     }
     if (heroState.grounded && roomIndex === beforeRoom && !waitingAfterFall) {
       if (inAir) effect('land');
-      else if (Math.floor(heroState.x/1.05) !== Math.floor(beforeX/1.05) && !heroState.dash) effect('step');
+      else if (!heroState.dash && Math.abs(heroState.vx)>.45) {
+        // Two contacts per four painted poses. Use distance so braking or
+        // pushing against a gate cannot keep playing a full-speed run.
+        const contact = Math.floor(strideDistance/1.05);
+        strideDistance += Math.min(Math.abs(heroState.x-beforeX),RUN*dt);
+        if (Math.floor(strideDistance/1.05)!==contact) effect('step');
+      }
     }
     if (heroState.hp <= 0) respawnLabHero('VANTA FALLEN');
     // Combat recoil and respawns can move the controller after posing the model.
@@ -2041,9 +2129,9 @@ async function setup() {
       if (gate?.visible) gate.userData.light.material.opacity = .75 + .2*Math.sin(elapsed*3);
     }
     updateBellVisual(dt);
-    mantle.update(heroState,pilgrimArt,simulationTime,dt,attackElapsed,hurtTimer,sword.guard,sword.combo);
     simulationTime += dt;
     publishState();
+    mantle.update(heroState,pilgrimArt,simulationTime,dt,attackElapsed,hurtTimer,sword,landingPulse);
   }
 
   if (manualTicks) return;

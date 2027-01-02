@@ -1,7 +1,7 @@
 // Send edge-triggered actions to the same handler as the keyboard. Keep held
 // directions separate so releasing a finger never releases a physical key.
 const bindings = {left:'a', right:'d', jump:' ', slash:'j', parry:'k', dash:'l'};
-const passages = {w:'↑ Ascend', s:'↓ Descend', e:'↑ Use lift', chapel:'Enter chapel', leave:'Exit chapel'};
+const passages = {w:'↑ Ascend', s:'↓ Descend', e:'↑ Use lift'};
 
 export function bindTouchControls(press) {
   const controls = document.querySelector('#touch-controls');
@@ -28,7 +28,7 @@ export function bindTouchControls(press) {
   function activate(button, id) {
     fingers.set(id, button);
     updateButtons();
-    if (button) press(button === passage ? (available==='chapel'||available==='leave' ? 'e' : available) : bindings[button.dataset.control]);
+    if (button) press(button===passage ? (available==='w'||available==='s' ? available : 'e') : bindings[button.dataset.control]);
   }
 
   controls.addEventListener('pointerdown', event => {
@@ -71,7 +71,7 @@ export function bindTouchControls(press) {
       if (available === route) return;
       available = route;
       passage.hidden = !route;
-      passage.textContent = passages[route] || '';
+      passage.textContent = passages[route] || route;
     }
   };
 }

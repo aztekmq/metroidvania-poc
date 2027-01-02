@@ -139,7 +139,7 @@ export function placeLandmarks(parent,room,progress,paint,glow) {
     const mesh=layer(brass,x,y,depth,size,room.theme==='reservoir'?0x8baca8:0xbda698);
     mesh.name='millwheel';
     mesh.material.opacity=room.theme==='floodline' ? .79 : .88;
-    props.push({mesh,speed});
+    props.push({mesh,speed:progress.drained && room.id===3 ? (speed || .1) : speed});
   };
   const arch=(x,h,color=0x968199)=>{
     paint(parent,'gate',x,-2.4,{height:h+1.75,anchor:0,z:-5.4,color,order:-5});
@@ -169,6 +169,29 @@ export function placeLandmarks(parent,room,progress,paint,glow) {
     }
     parent.userData.grove = {lamps,lit:false};
     if (cleared) lightGrove(parent);
+    return;
+  }
+
+  if (room.layout==='kiln') {
+    wheel(-5.4,5.2,8,-.15);
+    wheel(2,3.9,7.4,.17);
+    wheel(6.4,7.22,4,-.25);
+    for (const x of [-3,0,3]) votive(x,10,1.2);
+    return;
+  }
+  if (room.layout==='aerie') {
+    for (const x of [-7,0,7]) arch(x,x ? 8.4 : 11.6,0x908dc8);
+    for (const x of [-4.5,4.5]) {
+      const pennant=paint(parent,'banner',x,9.4,{height:6.3,z:-3.9,anchor:1,color:0xa3cbff,order:-2});
+      glow(pennant,0x75bfff,5.8,-5,.63,-1);
+    }
+    return;
+  }
+  if (room.layout==='span') {
+    for (const x of [-5,5]) {
+      paint(parent,'bell',x,6.45,{height:2.75,z:-4.9,order:-4,color:0xb9bef3});
+      paint(parent,'lamp',x,7.2,{height:6,width:.18,anchor:0,crop:[648,42,684,309],z:-5,order:-5});
+    }
     return;
   }
 

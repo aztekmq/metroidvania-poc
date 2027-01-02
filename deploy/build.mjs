@@ -8,7 +8,7 @@ const revision = process.env.GITHUB_SHA || execFileSync('git',['rev-parse','HEAD
 if (!/^[0-9a-f]{40}$/.test(revision)) throw new Error('Expected a Git commit ID');
 const files = [
   'index.html','styles.css','game.js','three-room.js','character-art.js','character-mesh.js',
-  'traversal.js','checkpoint.js','combat.js','mantle.js','landmarks.js','guide.js','guide.css','visions.js','audio.js',
+  'traversal.js','checkpoint.js','combat.js','mantle.js','landmarks.js','routes.js','route-art.js','keepers.js','guide.js','guide.css','visions.js','audio.js',
   ...['flood','tide','ruins','foley'].map(name=>'assets/audio/'+name+'.mp3'),
   'touch-controls.js','environment-art.js','scenery.js','wasm/core.js','wasm/echoes_core.js','wasm/echoes_core.wasm',
   'assets/aztekmq.jpg','assets/favicon.ico','assets/models/pilgrim.glb','assets/echoes-vanta-favicon-source.png',

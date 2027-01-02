@@ -38,11 +38,11 @@ export const frames = {
   raised: frame('adversaries', 977, 1233, 585, [[508, 940, 1254], [595, 940, 1254], [787, 600, 1254], [1080, 600, 1254], [1160, 650, 1254], [1254, 650, 1254]])
 };
 
-export function pilgrimPose({hurt, attacking, phase, airborne, landing, walking, time, turning}) {
+export function pilgrimPose({hurt, attacking, phase, airborne, landing, walking, time, strideDistance, turning}) {
   if (hurt) return 'land';
   if (attacking) return phase < .2 ? 'windup' : phase < .52 ? 'slash' : phase < .85 ? 'follow' : 'ready';
   if (airborne) return 'air';
   if (landing) return 'land';
-  if (walking) return 'walk' + (Math.floor(time * 9) % 4);
+  if (walking) return 'walk' + (Math.floor(strideDistance == null ? time * 9 : strideDistance / .525) % 4);
   return turning ? 'ready' : 'idle';
 }

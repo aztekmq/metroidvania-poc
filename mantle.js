@@ -2,6 +2,12 @@ import * as THREE from 'three';
 
 // Two narrow bands of cloth hang from the back of the collar. Simulate in
 // world space so turning and taking off carry the loose ends along naturally.
+// Shoulder location relative to the boot pivot in each action frame.
+const collars = {
+  idle:[-.17,1.85],ready:[-.11,1.8],windup:[-.11,1.7],slash:[.29,1.55],
+  follow:[.13,1.48],air:[.12,1.49],land:[.17,1.18]
+};
+const runningCollar=[-.14,1.74];
 const segments = 12;
 const width = [1,.83,.54,.04,-.78,-1];
 const embroidery = [0x401219,0xe9ba65,0x852c27,0xbf5141,0x521629,0x311020];
@@ -15,7 +21,7 @@ function band(scene, index) {
   geometry.setAttribute('color',colors);
   const cloth = new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({
     side:THREE.DoubleSide,vertexColors:true,toneMapped:false,fog:false,
-    transparent:true,depthWrite:false,depthTest:false
+    transparent:true,opacity:.84,depthWrite:false,depthTest:false
   }));
   cloth.frustumCulled = false;
   cloth.visible = false;
@@ -27,10 +33,11 @@ function band(scene, index) {
   const delta = new THREE.Vector3();
   let lastPalette;
 
-  function update(hero, time, dt, reset, lean, swing) {
+  function update(hero, time, dt, reset, lean, swing, pose) {
     const {face,x,y,vx} = hero;
     const top = nodes[0];
-    top.set(x-face*.32-lean*1.9,y+1.94-index*.13,.41-index*.05);
+    const [dx,dy]=collars[pose] || runningCollar;
+    top.set(x+face*dx-lean*dy,y+dy-index*.11,.41-index*.05);
     for (let i=1;i<=segments;i++) {
       const p = nodes[i];
       if (reset) {
@@ -84,24 +91,72 @@ function band(scene, index) {
 
 export function createMantle(scene) {
   const bands=[band(scene,0),band(scene,1)];
-  let lean=0, velocity=0, reset=true;
+  // Reuse three fading silhouettes. Sample on simulation ticks so the
+  // spacing stays constant across displays and deterministic replays.
+  const echoes=[];
+  let next=0, interval=0;
+  function trail(art,dt,active) {
+    for (const copy of echoes) {
+      if (!copy.visible) continue;
+      copy.material.opacity-=dt*1.8;
+      copy.visible=copy.material.opacity>0;
+    }
+    interval=Math.max(0,interval-dt);
+    if (interval || !active || !art.visible) return;
+    if (!echoes[next]) {
+      const copy=art.clone();
+      copy.material=art.material.clone();
+      copy.material.blending=THREE.AdditiveBlending;
+      copy.material.color.setHex(0x68dfff);
+      copy.material.alphaTest=.01;
+      copy.renderOrder=4.4;
+      copy.castShadow=false;
+      echoes.push(copy);
+      scene.add(copy);
+    }
+    const copy=echoes[next];
+    copy.geometry=art.geometry;
+    copy.material.map=art.material.map;
+    copy.material.opacity=.29;
+    copy.position.copy(art.position);
+    copy.rotation.copy(art.rotation);
+    copy.scale.copy(art.scale);
+    copy.visible=true;
+    next=(next+1)%3;
+    interval=.05;
+  }
+  let lean=0, velocity=0, lastSpeed=0, reset=true;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   return {
-    reset() { reset=true; lean=velocity=0; for (const strip of bands) strip.hide(); },
-    update(hero, art, time, dt, attackTime, hurt, guard, combo) {
+    reset() {
+      reset=true;
+      lean=velocity=lastSpeed=interval=0;
+      for (const strip of bands) strip.hide();
+      for (const copy of echoes) copy.visible=false;
+    },
+    update(hero, art, time, dt, attackTime, hurt, sword, landing) {
       const phase = hero.attack ? attackTime/.42 : 0;
       const strike = phase > .2 && phase < .6 ? Math.sin((phase-.2)*Math.PI/.4) : 0;
       // Wind back over the heel, drive into the cut, then settle over the boots.
-      let target = -.008*hero.vx+.005*Math.sin(time*2.7);
-      if (hurt) target = .115*hero.face;
-      else if (guard) target = .055*hero.face;
-      else if (hero.attack) target += hero.face*(phase<.2 ? .09 : -strike*(combo===3 ? .128 : .082));
-      else if (hero.dash) target = -.105*hero.face;
+      const acceleration=THREE.MathUtils.clamp((hero.vx-lastSpeed)/dt,-40,40);
+      lastSpeed=hero.vx;
+      let target = -.008*hero.vx-.0016*acceleration+.005*Math.sin(time*2.7);
+      if (hurt) target = hero.face*(.07+.095*hurt/.18);
+      else if (sword.guard) target = .055*hero.face;
+      else if (hero.attack) {
+        const windup=phase<.2 ? .11*Math.sin(phase*Math.PI/.32) : 0;
+        const recoil=sword.connected && phase>.4 ? .055*Math.sin((phase-.4)*Math.PI/.6) : 0;
+        target += hero.face*(windup-strike*(sword.combo===3 ? .128 : .082)+recoil);
+      } else if (hero.climbing) target=hero.face*(-.085+.052*Math.sin(hero.y*9));
+      else if (hero.dash) target = (hero.galeTime ? -.21 : -.105)*hero.face;
+      else if (!hero.grounded) target -= hero.face*.009*hero.vy;
+      else if (landing) target -= .084*hero.face*Math.sin(Math.PI*landing/.18);
       if (reduced.matches) target=0;
       velocity += ((target-lean)*1900-velocity*72)*dt;
       lean += velocity*dt;
       art.rotation.z=lean;
-      for (const strip of bands) strip.update(hero,time,dt,reset || reduced.matches,lean,strike);
+      trail(art,dt,hero.galeTime && !reduced.matches);
+      for (const strip of bands) strip.update(hero,time,dt,reset || reduced.matches,lean,strike,art.name);
       reset=false;
     },
     draw(equipped) { if (!reset) for (const strip of bands) strip.draw(equipped); }
