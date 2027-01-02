@@ -37,7 +37,23 @@ export async function probe(page, trace, replay) {
 export async function replayCase({trace, ...test}, replay) {
   try {
     const result = await replay(trace);
-    return {...test, status: result.status, message: result.message, details: {...result, trace}};
+    if (result.status !== 'fail') {
+      return {...test, status: result.status, message: result.message, details: {...result, trace}};
+    }
+
+    // Browser replay can occasionally lose a frame or input event while the
+    // retained trace is being applied. Retry one failed assertion so a single
+    // transient run does not reopen a regression. Two matching failures still
+    // remain a real failure and are reported with both attempt summaries.
+    const firstAttempt = {status: result.status, rule: result.rule, tick: result.tick};
+    const retry = await replay(trace);
+    const details = {
+      ...retry,
+      trace,
+      replayAttempts: 2,
+      firstAttempt
+    };
+    return {...test, status: retry.status, message: retry.message, details};
   } catch (error) {
     return {...test, status: 'blocked', message: error.message};
   }

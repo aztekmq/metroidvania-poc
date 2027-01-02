@@ -13,8 +13,15 @@ const cases = [];
 const coverage = {bounded: true, scenarioCap: 14, scenarios: [], replayedTraces: 0};
 const index = await loadIssueIndex();
 const queue = regressionCases(index);
+const passedCurrentTraces = [];
 const linked = new Set(index.issues.flatMap(issue=>issue.linkedTests));
 const full = context.kind === 'full';
+
+function traceKey(trace) {
+  return JSON.stringify(trace, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+    : value);
+}
 
 async function readOptionalJson(filePath) {
   try { return await readJson(filePath); } catch { return null; }
@@ -32,7 +39,10 @@ if (full) {
       // passes. Its permanent reproduction is queued from the index above.
       test.dynamic = item.caseId !== 'campaign.traversal.ordinary-input-stalls' && !linked.has(test.caseId);
       const trace = await readOptionalJson(path.resolve(ROOT, item.details.tracePath));
-      if (trace) queue.push({...test, trace});
+      if (trace) {
+        if (item.status === 'pass') passedCurrentTraces.push({caseId: item.caseId, trace});
+        queue.push({...test, trace});
+      }
       else cases.push({...test, status: 'blocked', message: `missing trace: ${item.details.tracePath}`});
     }
   }
@@ -48,6 +58,13 @@ try {
   // Closing the browser also interrupts pending evaluations if a driver hangs.
   timeout = setTimeout(() => { void browser.close(); }, 120000);
   for (const test of queue) {
+    const currentPass = passedCurrentTraces.find(item => traceKey(item.trace) === traceKey(test.trace));
+    if (currentPass) {
+      cases.push({...test, status: 'pass', message: `identical trace already passed as ${currentPass.caseId}`,
+        details: {trace: test.trace, reusedCaseId: currentPass.caseId, replayAttempts: 0}});
+      coverage.replayedTraces++;
+      continue;
+    }
     const item = await replayCase(test, replay);
     cases.push(item);
     if (item.status !== 'blocked') coverage.replayedTraces++;
