@@ -88,3 +88,99 @@ h2 span { color:var(--cyan); }
   .tagline { max-width:48vw; margin:2vh 0; font-size:8px; }
   .depth-hud { top:12px; left:16px; }
 }
+
+/* The campaign uses the visible viewport, including when Safari's bars move. */
+#game-shell, .depth-prototype { height:100dvh; }
+.touch-hint, .touch-guide { display:none; }
+#touch-controls[hidden], #touch-controls .touch-passage[hidden] { display:none !important; }
+.touch-device {
+  --inset-left:max(16px, env(safe-area-inset-left));
+  --inset-right:max(16px, env(safe-area-inset-right));
+  --inset-top:max(10px, env(safe-area-inset-top));
+  --inset-bottom:max(16px, calc(env(safe-area-inset-bottom) + 7px));
+  --thumb:clamp(54px, min(16vw, 16vh), 76px);
+  --reach:calc(var(--thumb) * 2 + 10px);
+  --ivory:#fff2d3;
+  --brass:#e5be82;
+  -webkit-text-size-adjust:100%;
+  overscroll-behavior:none;
+}
+.touch-device body { cursor:default; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.touch-device button { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+.touch-device .controls-hint, .touch-device .map-key, .touch-device .depth-vitality .tiny-label { display:none; }
+.touch-device .title-copy { width:auto; align-self:stretch; margin:0 max(7vw, calc(var(--inset-right) + 7px)) 0 max(7vw, calc(var(--inset-left) + 7px)); }
+.touch-device #title-screen { padding-top:var(--inset-top); padding-bottom:var(--inset-bottom); }
+.touch-device #title-screen button { min-height:44px; padding:9px 18px; font-size:12px; }
+.touch-device .touch-hint { display:block; font:normal clamp(12px,1.65vw,16px)/1.45 Georgia,serif; color:#edd5af; text-shadow:0 1px 4px #000; margin:2.5vh 0 0; }
+.touch-device .depth-prototype { touch-action:none; }
+.touch-device .touch-hint span { display:none; }
+@media (orientation:portrait) {
+  .touch-device .touch-hint span { display:block; }
+  .touch-device .depth-vignette { box-shadow:inset 0 125px 95px -42px #01040ad9,inset 0 -160px 110px -36px #01040afb; }
+}
+.touch-device .depth-hud { top:var(--inset-top); left:var(--inset-left); gap:4px; }
+.touch-device .depth-hud strong { font-size:clamp(17px,2.4vw,28px); }
+.touch-device .depth-vitality { top:calc(var(--inset-top) + 16px); right:calc(var(--inset-right) + 90px); bottom:auto; }
+.touch-device .depth-vitality .health-pip { width:11px; }
+.touch-device .depth-vitality #depth-health-pips { gap:8px; }
+.touch-device .depth-status {
+  left:50%; transform:translateX(-50%); bottom:var(--inset-bottom);
+  width:calc(100% - var(--inset-left) - var(--inset-right) - 2 * var(--reach) - 38px);
+  text-align:center; letter-spacing:.065em; font-size:clamp(10px,1.36vw,14px); line-height:1.35;
+  text-shadow:0 1px 4px #000,0 0 8px #000; pointer-events:none;
+}
+#touch-controls { position:absolute; inset:0; pointer-events:none; z-index:5; }
+#touch-controls button, .map-actions button {
+  appearance:none; pointer-events:auto; color:var(--ivory); border:1px solid #dfbd88cc;
+  background:radial-gradient(ellipse at 50% 0%,#3e4344cf 0%,#111a24de 55%,#070a11ec 100%);
+  box-shadow:0 3px 9px #0008, inset 0 0 0 3px #0c1019aa, inset 0 0 0 4px #dcaa6447;
+  padding:0; font:600 11px/1 Georgia,serif; text-transform:uppercase; text-shadow:0 1px 2px #000;
+  display:flex; justify-content:center; align-items:center; touch-action:none;
+}
+#touch-controls svg { width:46%; height:46%; fill:none; stroke:currentColor; stroke-width:2.1; stroke-linejoin:round; stroke-linecap:round; pointer-events:none; }
+#touch-controls .touch-map { position:absolute; top:var(--inset-top); right:var(--inset-right); width:75px; height:44px; gap:6px; border-radius:12px; font-size:10px; letter-spacing:.08em; }
+#touch-controls .touch-map svg { width:18px; height:18px; stroke-width:1.5; }
+.touch-move, .touch-actions { position:absolute; display:flex; gap:10px; align-items:flex-end; bottom:var(--inset-bottom); }
+.touch-move { left:var(--inset-left); }
+.touch-actions { right:var(--inset-right); }
+#touch-controls [data-control] { width:var(--thumb); height:var(--thumb); border-radius:50%; flex-direction:column; gap:2px; letter-spacing:.04em; font-size:clamp(10px,calc(var(--thumb) * .17),13px); }
+#touch-controls .touch-move svg { fill:#f7d79c; stroke-width:1.1; }
+#touch-controls [data-control="dash"] { position:absolute; bottom:calc(var(--thumb) + 6px); right:calc(var(--thumb) * .6); }
+#touch-controls [data-control="jump"] { background:radial-gradient(ellipse at 50% 0%,#98683dce,#492b1bdd 64%,#100c13ed); border-color:#ffe5a9; }
+#touch-controls .touch-passage {
+  position:absolute; bottom:calc(var(--thumb) + 10px); left:0;
+  width:100%; height:46px; border-radius:24px; font-size:12px;
+  color:#fff0c1; border-color:#ffe88d; box-shadow:0 0 14px #f5b85766,inset 0 0 0 3px #1f1510;
+}
+#touch-controls button.pressed, #touch-controls button:active, .map-actions button:active {
+  color:white; background:#98592d; border-color:#fff4c4; box-shadow:0 0 16px #ffc15088, inset 0 0 13px #ffbd50aa;
+}
+.touch-device .depth-map {
+  inset:0; z-index:7; margin:auto; height:max-content; width:min(430px,calc(100% - var(--inset-left) - var(--inset-right)));
+  max-height:calc(100% - var(--inset-top) - var(--inset-bottom)); pointer-events:auto; gap:7px;
+  box-shadow:0 0 0 150vmax #0206109c; text-align:center; overflow:auto;
+}
+.touch-device .depth-map strong { font-size:17px; line-height:1.1; }
+.touch-device .depth-map .tiny-label { text-transform:uppercase; }
+.touch-device .depth-map-route { display:none; }
+.touch-device .touch-guide { display:block; font:normal 14px/1.35 Georgia,serif; }
+.touch-guide p { margin:8px 0; }
+.touch-guide [data-map-goal] { color:#f6ce8e; }
+.map-actions { display:flex; gap:10px; margin-top:14px; }
+.map-actions button { flex:1; min-height:44px; border-radius:6px; }
+.map-actions #map-resume { color:#ffd591; border-color:#f4c27b; }
+@media (orientation:portrait), (max-width:540px) {
+  .touch-device #title-screen { padding-bottom:max(8dvh,var(--inset-bottom)); }
+  .touch-device .depth-status { top:calc(var(--inset-top) + 82px); bottom:auto; width:86vw; max-width:none; padding:4px 8px; background:linear-gradient(90deg,transparent,#040610b0 12% 88%,transparent); }
+  .touch-device .depth-hud { max-width:48vw; }
+  .touch-device .depth-vitality { right:var(--inset-right); top:calc(var(--inset-top) + 59px); }
+}
+@media (max-height:350px) {
+  .touch-device #title-screen h1 { font-size:14dvh; }
+  .touch-device .tagline { display:none; }
+  .touch-device #title-screen .primary-button { margin-top:12px; }
+  .touch-device .depth-map { padding:8px 14px; gap:4px; }
+  .touch-device .touch-guide { font-size:12px; }
+  .touch-device .map-actions { margin-top:6px; }
+  .touch-device .touch-guide p { margin:4px 0; }
+}

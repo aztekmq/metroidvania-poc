@@ -8,6 +8,7 @@ import {gapTrace} from '../support/scenarios.mjs';
 import {playCampaign} from '../support/campaign.mjs';
 
 import {issueIdFor, loadIssueIndex} from '../support/issues.mjs';
+import {checkTouchControls} from './touch.mjs';
 import {verifyLoop} from './loop.mjs';
 
 const cases = [];
@@ -62,6 +63,7 @@ if (browser.error) {
     const current = await state(page);
     assert.equal(current.roomIndex, 0);
     assert.equal(current.roomCount, 24);
+    assert.equal(await page.locator('#touch-controls').isVisible(),false);
     assert.ok(current.backend === 'C++ WASM' || current.backend === 'JS FALLBACK');
     assert.deepEqual(diagnostics.pageErrors, []);
     assert.deepEqual(diagnostics.requestFailures.filter(item => !expectedRequestFailure(item)), []);
@@ -342,6 +344,9 @@ if (browser.error) {
     assert.ok(seen.some(text => /RESET POSITION/.test(text)), `counter cue did not expire: ${seen.join(' | ')}`);
     return {warningIndex, counterIndex, seen};
   }, {manualTicks: true}));
+
+  await run('touch', 'two-thumb traversal, combat, passages, pause and continue', () =>
+    withCampaign(checkTouchControls,{touch:true,manualTicks:true,viewport:{width:390,height:664}}));
 
   await run('responsive', 'narrow landscape keeps critical HUD mounted', async () => withCampaign(async ({page}) => {
     const metrics = await page.evaluate(() => ({

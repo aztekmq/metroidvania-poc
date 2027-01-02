@@ -1,6 +1,8 @@
 import {crops, landscape} from './environment-art.js';
 import {frames, images, pilgrimPose} from './character-art.js';
 
+const touchDevice = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
+document.documentElement.classList.toggle('touch-device', touchDevice);
 const canvas = document.querySelector('#game');
 const ctx = canvas.getContext('2d');
 const title = document.querySelector('#title-screen');
@@ -90,7 +92,15 @@ startButton.onclick=()=>{
 continueButton?.addEventListener('click',()=>launchUnifiedCampaign(true));
 depthButton.onclick=async()=>{depthPrototype.classList.remove('hidden');try{const lab=await import('./three-room.js');await lab.openDepthPrototype({developer:true});}catch(error){document.querySelector('#depth-status').textContent='WEBGL TEST UNAVAILABLE — CHECK NETWORK OR GPU';console.error(error);}};
 depthClose.onclick=async()=>{depthPrototype.classList.add('hidden');try{const lab=await import('./three-room.js');lab.closeDepthPrototype();}catch{}};
-depthVictoryClose?.addEventListener('click',async()=>{depthPrototype.classList.add('hidden');title.classList.add('active');continueButton?.classList.remove('hidden');try{const lab=await import('./three-room.js');lab.closeDepthPrototype();}catch{}});
+async function returnToTitle() {
+  const lab = await import('./three-room.js');
+  lab.closeDepthPrototype();
+  depthPrototype.classList.add('hidden');
+  title.classList.add('active');
+  continueButton.classList.toggle('hidden', !hasCampaignSave());
+}
+depthVictoryClose.addEventListener('click',returnToTitle);
+document.querySelector('#map-title').addEventListener('click',returnToTitle);
 replayButton.onclick=()=>{endCard.classList.add('hidden');resetGame();};
 
 function initAudio(){ try{ audioCtx ||= new (window.AudioContext||window.webkitAudioContext)(); if(!ambient){ ambient=audioCtx.createOscillator(); const gain=audioCtx.createGain(); ambient.type='sine';ambient.frequency.value=48;gain.gain.value=.018;ambient.connect(gain);gain.connect(audioCtx.destination);ambient.start(); } }catch{} }

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#060912" />
     <link rel="icon" type="image/x-icon" href="assets/favicon.ico" />
     <link rel="apple-touch-icon" href="assets/echoes-vanta-favicon-source.png" />
@@ -23,6 +23,7 @@
           <button id="start-button" class="primary-button">Begin descent <span>→</span></button>
           <button id="continue-button" class="secondary-button hidden">Continue descent <span>↗</span></button>
           <button id="depth-button" class="secondary-button hidden">Developer depth test <span>↗</span></button>
+          <p class="touch-hint">Hold an arrow to move. Tap Jump, Slash or Dash.<span>Turn your phone sideways for a wider view.</span></p>
           <div class="controls-hint"><span>WASD / ARROWS</span> move &nbsp;·&nbsp; <span>SPACE</span> jump &nbsp;·&nbsp; <span>J</span> slash &nbsp;·&nbsp; <span>L</span> dash &nbsp;·&nbsp; <span>M</span> map</div>
         </div>
       </section>
@@ -64,15 +65,52 @@
       <div id="depth-debug" class="depth-debug hidden"><span class="eyebrow">PROMPT 07 // MAKE THE WORLD REMEMBER</span><span>FLOOD MACHINERY / FRACTURED TRIBUNAL / RETURN ROUTES</span><span id="depth-asset-status">PILGRIM ASSET: LOADING</span><span>BACKQUOTE TO HIDE DEBUG</span></div>
       <div id="depth-victory" class="depth-victory hidden" role="status"><span class="eyebrow">MEMORY TRACE COMPLETE</span><strong>VANTA REMEMBERS<br /><em>YOU.</em></strong><p>The first descent is complete. The depths remain open.</p><button id="depth-victory-close" class="primary-button">Return to title <span>↺</span></button></div>
       <div id="depth-map" class="depth-map hidden" aria-label="Vanta world map">
-        <span class="tiny-label">VANTA MAP / M</span>
+        <span class="tiny-label">Vanta map <span class="map-key">/ M</span></span>
         <strong data-map-room>CHOIR GALLERY</strong>
         <span data-map-progress>UNKNOWN RELIC / BELL SILENT</span>
         <span data-map-seals>1:SEALED  2:SEALED  3:SEALED</span>
         <div class="depth-map-route"><i data-map-node="0"></i><i data-map-node="1"></i><i data-map-node="2"></i><i data-map-node="3"></i></div>
+        <div class="touch-guide">
+          <p data-map-goal></p>
+          <p>Hold an arrow to move. Tap Jump to cross gaps. Hold a direction and tap Dash to burst forward. Tap Slash to attack.</p>
+          <div class="map-actions">
+            <button type="button" id="map-resume">Resume</button>
+            <button type="button" id="map-title">Return to title</button>
+          </div>
+        </div>
       </div>
       <button id="depth-close" class="depth-close hidden" aria-label="Exit developer depth test">× EXIT TEST</button>
       <div class="depth-vitality" aria-label="Vanta vitality"><span class="tiny-label">VITALITY</span><div id="depth-health-pips"></div></div>
       <div id="depth-status" class="depth-status">LOADING WEBGL SCENE…</div>
+      <div id="touch-controls" role="group" aria-label="Game controls" hidden>
+        <button type="button" class="touch-map" aria-label="Map and pause" aria-controls="depth-map">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 7-2 6 3 7-2v15l-7 2-6-3-7 2zM9 3v15m6-12v15"/></svg>
+          Map
+        </button>
+        <div class="touch-move">
+          <button type="button" aria-label="Move left" data-control="left">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M24 4 6 16l18 12-5-12z"/></svg>
+          </button>
+          <button type="button" aria-label="Move right" data-control="right">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m8 4 18 12L8 28l5-12z"/></svg>
+          </button>
+          <button type="button" class="touch-passage" data-control="passage" hidden></button>
+        </div>
+        <div class="touch-actions">
+          <button type="button" data-control="dash">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 12h10M5 20h7M11 6l10 10-10 10m9-20 10 10-10 10"/></svg>
+            Dash
+          </button>
+          <button type="button" data-control="slash">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m11 18 12-13 6-2-2 6-13 12zm-5-2 10 10M11 21l-7 7M3 26l3 3"/></svg>
+            Slash
+          </button>
+          <button type="button" data-control="jump">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 16 16 5l11 11M8 23l8-8 8 8M16 15v13"/></svg>
+            Jump
+          </button>
+        </div>
+      </div>
     </section>
     <script type="module" src="game.js"></script>
   </body>

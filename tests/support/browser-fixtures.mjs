@@ -25,6 +25,7 @@ export async function launchBrowser() {
 export async function openCampaign(browser, server, options = {}) {
   const context = await browser.newContext({
     viewport: options.viewport || {width: 1280, height: 720},
+    hasTouch: Boolean(options.touch), isMobile: Boolean(options.touch),
     serviceWorkers: 'block'
   });
   const page = await context.newPage();
@@ -47,7 +48,9 @@ export async function openCampaign(browser, server, options = {}) {
   if (options.initScript) await page.addInitScript(options.initScript);
   try {
     await page.goto(`${server.url}?vantaTest=1${options.manualTicks ? '&manualTicks=1' : ''}`, {waitUntil: 'domcontentloaded'});
-    await page.getByRole('button', {name: /Begin descent/i}).click();
+    const begin = page.getByRole('button', {name:/Begin descent/i});
+    if (options.touch) await begin.tap();
+    else await begin.click();
     await page.waitForFunction(() => Boolean(window.__prompt03Metrics), null, {timeout: 15000});
   } catch (error) {
     await context.close();

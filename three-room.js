@@ -1,5 +1,6 @@
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 import {GLTFLoader} from 'https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import {bindTouchControls} from './touch-controls.js';
 import {pilgrimPose} from './character-art.js';
 import {createCharacter, loadCharacterArt, setPose} from './character-mesh.js';
 import {addFloor, addHazard, addLedge, animateScenery, dressRoom, gateAt, glow, loadScenery, makeSlashArc, paint} from './scenery.js';
@@ -168,6 +169,25 @@ let depthComplete = false;
 const labProgress = {visited: Array.from({length: CAMPAIGN_ROOMS.length}, (_, index) => index === 0), shards: 0, collectedShards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), brokenWalls: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), optionalRewards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, bossDefeated: false};
 let simCore;
 const keys = new Set();
+let touchPad;
+function releaseInputs() {
+  keys.clear();
+  touchPad?.reset();
+}
+
+// Use the same availability check for the prompt and the actual transition.
+function availablePassage() {
+  if (!heroState.grounded) return '';
+  if (roomIndex === 8 && labProgress.liftOpen && Math.abs(heroState.x - 7.25) < 1.35) return 'e';
+  if (Math.abs(heroState.x) <= 6.2) return '';
+  const room = currentRoom();
+  return room.up != null ? 'w' : room.down != null ? 's' : '';
+}
+
+function updateTouchControls() {
+  touchPad?.show(!depthMapOpen && !victoryOverlayOpen, availablePassage());
+}
+
 const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'};
 function earnedMaxHp() {
   return 3 + labProgress.collectedShards.filter(Boolean).length + labProgress.optionalRewards.filter(Boolean).length;
@@ -683,6 +703,15 @@ function updateDepthMap() {
   const room = currentRoom();
   map.querySelector('[data-map-room]')?.replaceChildren(document.createTextNode(`${room.region} / ${room.name}`));
   map.querySelector('[data-map-progress]')?.replaceChildren(document.createTextNode(`${labProgress.shards}/3 MEMORY / ${labProgress.echoStep ? 'ECHO STEP' : 'UNKNOWN RELIC'} / ${labProgress.bellRung ? 'BELL RUNG' : 'BELL SILENT'}`));
+  const goal = map.querySelector('[data-map-goal]');
+  if (room.boss && !labProgress.bossDefeated) goal.textContent = 'Dodge the tide, then slash when the Warden is exposed.';
+  else if (labProgress.bossDefeated) goal.textContent = 'Head right through the crypt to the Dawn Lift.';
+  else if (room.sealed && !roomSealBroken[roomIndex]) goal.textContent = 'Slash the golden seal twice to open the passage.';
+  else if (roomIndex === 17 && !labProgress.echoStep) goal.textContent = 'Pick up the clapper beside the broken seal.';
+  else if (!labProgress.echoStep) goal.textContent = 'Head right to the Reservoir Sluice. Look for a passage at each room’s edge.';
+  else if (!labProgress.bellRung) goal.textContent = 'Return to the Choir Gallery. Tap Jump again in the air to land beneath the bell.';
+  else if (roomIndex === 8) goal.textContent = 'Walk to the arch on the right and tap Use lift.';
+  else goal.textContent = 'Head to the Sunken Seal and confront the Warden.';
   const gatewayRooms = [5, 11, 17, 20];
   map.querySelector('[data-map-seals]')?.replaceChildren(document.createTextNode(gatewayRooms.map(index => `${index + 1}:${roomSealBroken[index] ? 'OPEN' : 'SEALED'}`).join('  ')));
   const regionStarts = [0, 6, 12, 18];
@@ -774,7 +803,7 @@ function resetCampaign() {
   document.querySelector('#depth-map')?.classList.add('hidden');
   document.querySelector('#depth-victory')?.classList.add('hidden');
   if (scene) buildRoom(0);
-  status.textContent = 'NEW DESCENT // THE FLOODLINE REMEMBERS';
+  status.textContent = touchPad ? 'HOLD RIGHT TO MOVE   ·   JUMP ACROSS THE GAP' : 'NEW DESCENT // THE FLOODLINE REMEMBERS';
   updateDepthMap();
 }
 
@@ -879,7 +908,7 @@ function buildRoom(index) {
   passageGate = room.id === 20 ? gateAt(8.25, roomSealBroken[index]) : null;
   if (passageGate) scene.add(passageGate);
   if (scene) spawnRoomEnemies(index);
-  status.textContent = room.sealed && !roomSealBroken[index] ? `${roomLabel} // GATE SEALED // J BREAK SEAL` : `${roomLabel} // A/D TRAVERSE`;
+  status.textContent = room.sealed && !roomSealBroken[index] ? 'SLASH THE ECHO SEAL TO OPEN THE GATE' : roomLabel;
   document.querySelector('.depth-hud span').textContent = room.region;
   document.querySelector('.depth-hud strong').textContent = room.name.toLowerCase();
   updateDepthMap();
@@ -1048,7 +1077,7 @@ function respawnLabHero(reason) {
   heroState.dashCooldown = 0;
   heroState.jumpsUsed = 0;
   // A held direction must be released and pressed again after a fall.
-  keys.clear();
+  releaseInputs();
   attackHitTargets.clear();
   attackElapsed = 0;
   attackCanDamage = false;
@@ -1188,14 +1217,14 @@ function addParticles() {
 
 let cameraNeedsSnap = true;
 function renderWorld(dt) {
-  const follow = THREE.MathUtils.clamp(1.98 - camera.aspect, .26, 1);
+  const follow = THREE.MathUtils.clamp(1.98 - camera.aspect, touchPad ? .56 : .26, 1);
   const target = heroState.x * follow + pointerX * .3;
   camera.position.x = cameraNeedsSnap ? target : THREE.MathUtils.damp(camera.position.x,target,6,dt);
   // A dash or room transition must never move the player's feet off-screen.
   const halfWidth = (camera.position.z-.48) * Math.tan(camera.fov*Math.PI/360) * camera.aspect;
-  const margin = Math.max(0, halfWidth - 1.95);
+  const margin = Math.max(0, halfWidth - (touchPad ? Math.max(2.35,halfWidth*.56) : 1.95));
   camera.position.x = THREE.MathUtils.clamp(camera.position.x, heroState.x-margin, heroState.x+margin);
-  camera.position.y = 3.08 - pointerY*.2;
+  camera.position.y = (touchPad ? 2.67 : 3.08) - pointerY*.2;
   camera.rotation.set(0,0,0);
   cameraNeedsSnap = false;
   animateScenery(roomDecor,camera,simulationTime);
@@ -1210,6 +1239,11 @@ function resize() {
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.fov = THREE.MathUtils.clamp(42 + (1.18-camera.aspect)*19,42,58);
+  if (touchPad && camera.aspect < 1) {
+    // Leave enough forward visibility to see the opposite side of a pit.
+    const minFov = 2*Math.atan(3.8 / ((camera.position.z-.48)*camera.aspect)) * 180/Math.PI;
+    camera.fov = Math.max(camera.fov, Math.min(77,minFov));
+  }
   cameraNeedsSnap = true;
   camera.updateProjectionMatrix();
 }
@@ -1311,7 +1345,7 @@ async function setup() {
         // Targeted trials share a page but never inherit inputs, cooldowns or progression.
         resetFixture({roomIndex, x, face}) {
           resetCampaign();
-          keys.clear();
+          releaseInputs();
           simulationTime = hurtTimer = recoveryTimer = landingPulse = attackElapsed = attackPulse = 0;
           attackHitTargets.clear();
           attackCanDamage = false;
@@ -1359,23 +1393,37 @@ async function setup() {
     };
   }
   window.addEventListener('resize', resize);
-  window.addEventListener('pointermove', event => { pointerX = (event.clientX / window.innerWidth - .5); pointerY = (event.clientY / window.innerHeight - .5); });
+  window.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse') return;
+    pointerX = event.clientX / window.innerWidth - .5;
+    pointerY = event.clientY / window.innerHeight - .5;
+  });
   window.addEventListener('keydown', event => {
     if (root.classList.contains('hidden')) return;
     const key = event.key.toLowerCase();
     if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'm', 'e', '`'].includes(key)) event.preventDefault();
     if (event.repeat && (!keys.has(key) || [' ', 'j', 'l', 'shift', 'm'].includes(key))) return;
-    if (victoryOverlayOpen) return;
-    if (key === 'm') { const map = document.querySelector('#depth-map'); if (map) { depthMapOpen = !depthMapOpen; if (depthMapOpen) keys.clear(); map.classList.toggle('hidden', !depthMapOpen); updateDepthMap(); } return; }
+    press(key,true);
+  });
+  function press(key, keyboard = false) {
+    if (victoryOverlayOpen || root.classList.contains('hidden')) return;
+    if (key === 'm') {
+      depthMapOpen = !depthMapOpen;
+      releaseInputs();
+      document.querySelector('#depth-map').classList.toggle('hidden', !depthMapOpen);
+      updateDepthMap();
+      updateTouchControls();
+      return;
+    }
     if (key === '`') { document.querySelector('#depth-debug')?.classList.toggle('hidden'); return; }
-    if (depthMapOpen || victoryOverlayOpen) return;
+    if (depthMapOpen) return;
     if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'e'].includes(key)) waitingAfterFall = false;
-    if (key === 'e' && roomIndex === 8 && labProgress.liftOpen && heroState.grounded && Math.abs(heroState.x - 7.25) < 1.35) {
+    if (key === 'e' && availablePassage() === 'e') {
       moveToRoom(20, -8.3, 'BELL LIFT // RISING TO THE SUNKEN SEAL');
       return;
     }
     const room = currentRoom();
-    if ((key === 'w' || key === 'arrowup') && heroState.grounded && room.up != null && Math.abs(heroState.x) > 6.2) {
+    if ((key === 'w' || key === 'arrowup') && availablePassage() === 'w') {
       if (room.up === 21 && !roomSealBroken[20]) {
         status.textContent = 'WARDEN GATE SEALED // BREAK THE SUNKEN SEAL';
         return;
@@ -1383,7 +1431,7 @@ async function setup() {
       moveToRoom(room.up, -8.3, 'VERTICAL PASSAGE');
       return;
     }
-    if ((key === 's' || key === 'arrowdown') && heroState.grounded && room.down != null && Math.abs(heroState.x) > 6.2) {
+    if ((key === 's' || key === 'arrowdown') && availablePassage() === 's') {
       moveToRoom(room.down, 8.3, 'VERTICAL RETURN');
       return;
     }
@@ -1409,15 +1457,26 @@ async function setup() {
       heroState.dashCooldown = 1.05;
       attackCanDamage = false;
     }
-    keys.add(key);
-  });
+    if (keyboard) keys.add(key);
+  }
+  if (document.documentElement.classList.contains('touch-device')) {
+    touchPad = bindTouchControls(press);
+    updateTouchControls();
+  }
   window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
-  window.addEventListener('blur', () => keys.clear());
+  window.addEventListener('blur', releaseInputs);
+  window.addEventListener('pagehide', releaseInputs);
+  document.addEventListener('visibilitychange', () => {
+    releaseInputs();
+    if (document.hidden && touchPad && !depthMapOpen && !victoryOverlayOpen && !root.classList.contains('hidden')) press('m');
+    clock.getDelta();
+  });
   status.textContent = `A/D OR ARROWS MOVE • SPACE JUMP • J STRIKE • L DASH • ${pilgrimAssetStatus} • ${simCore.backend}`;
   initialized = true;
   resize();
   function publishState() {
     updateCharacterArt();
+    updateTouchControls();
     const gripPoint = new THREE.Vector3();
     const bladePoint = new THREE.Vector3();
     hero.userData.sockets?.grip?.getWorldPosition(gripPoint);
@@ -1483,7 +1542,8 @@ async function setup() {
     const dt = FIXED_DT;
     const elapsed = simulationTime;
     const parts = hero.userData.parts;
-    const axis = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+    const axis = (keys.has('d') || keys.has('arrowright') || touchPad?.right ? 1 : 0)
+      - (keys.has('a') || keys.has('arrowleft') || touchPad?.left ? 1 : 0);
     if (axis && axis !== heroState.face) { previousFace = heroState.face; heroState.face = axis; turnTimer = .14; }
     const speed = heroState.dash > 0 ? 11 : 4.2;
     heroState.vx = simCore.stepHorizontal(heroState.vx, axis, dt, speed);
@@ -1523,6 +1583,7 @@ async function setup() {
           labProgress.memory = true;
           heroState.x = 8.2;
           victoryOverlayOpen = true;
+          releaseInputs();
           document.querySelector('#depth-victory')?.classList.remove('hidden');
           status.textContent = 'VANTA DEPTH COMPLETE // MEMORY RESTORED';
           saveCampaign();
@@ -1729,6 +1790,7 @@ export async function openDepthPrototype() {
 
 export async function startCampaign({continueRun = false} = {}) {
   await openDepthPrototype();
+  releaseInputs();
   lastCheckpoint = null;
   waitingAfterFall = false;
   const saveRecordExists = hasCampaignSaveRecord();
@@ -1753,10 +1815,13 @@ export async function startCampaign({continueRun = false} = {}) {
   document.querySelector('#depth-victory')?.classList.toggle('hidden', !victoryOverlayOpen);
   // Merely opening Continue must not invalidate the active tab's revision.
   if (!restored || saveRevision === 0) saveCampaign();
+  updateTouchControls();
   if (manualTicks) window.__vantaTest.publishState();
 }
 
 export function closeDepthPrototype() {
+  releaseInputs();
+  touchPad?.show(false, '');
   if (raf) cancelAnimationFrame(raf);
   raf = 0;
   depthMapOpen = false;
