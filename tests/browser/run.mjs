@@ -11,6 +11,7 @@ import {issueIdFor, loadIssueIndex} from '../support/issues.mjs';
 import {checkGuide, checkTouchGuide, observeSound} from './guide.mjs';
 import {checkTouchControls} from './touch.mjs';
 import {checkpointRecovery, retryRenderer, firstJumpWindow, echoStepWindow} from './review.mjs';
+import {fullStorage,earlyBell,patrols} from './expansion.mjs';
 import {checkParry,checkChapel} from './chapel.mjs';
 import {verifyLoop} from './loop.mjs';
 
@@ -375,6 +376,12 @@ if (browser.error) {
       return {wasm,js};
     });
   }
+
+  for (const [name,check] of [
+    ['storage capacity failures freeze play and retry without losing progress',fullStorage],
+    ['two ordinary jumps reach the silent bell without its clapper',earlyBell],
+    ['patrols and lunges stay on solid ground',patrols]
+  ]) await run('expansion',name,()=>withCampaign(check,{manualTicks:true}));
 
   await run('swordplay','timed frontal parries, reflected bolts and three-hit chain',() =>
     withCampaign(checkParry,{manualTicks:true}));

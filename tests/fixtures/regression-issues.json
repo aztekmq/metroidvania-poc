@@ -1,7 +1,106 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2027-01-02T12:55:26.129Z",
+  "updatedAt": "2027-01-02T13:16:00.183Z",
   "issues": [
+    {
+      "id": "browser.expansion.patrols-and-lunges-stay-on-solid-ground",
+      "severity": "P2",
+      "rule": "Anchor patrols and lunges on the same bank.",
+      "subsystem": "combat",
+      "scenario": "patrols and lunges stay on solid ground",
+      "status": "open",
+      "firstSeen": "2027-01-02T13:16:00.183Z",
+      "firstRunId": "player-evaluation-042786f",
+      "occurrenceCount": 1,
+      "linkedTests": [
+        "browser.expansion.patrols-and-lunges-stay-on-solid-ground"
+      ],
+      "regression": {
+        "caseId": "browser.expansion.patrols-and-lunges-stay-on-solid-ground",
+        "kind": "linked"
+      },
+      "lastSeen": "2027-01-02T13:16:00.183Z",
+      "lastRunId": "player-evaluation-042786f",
+      "environment": {
+        "source": "Player evaluation",
+        "revision": "042786f"
+      },
+      "lastObserved": {},
+      "expected": "Anchor patrols and lunges on the same bank.",
+      "actual": "Enemies appeared suspended over pits.",
+      "evidence": {
+        "runId": "player-evaluation-042786f",
+        "timestamp": "2027-01-02T13:16:00.183Z",
+        "tracePath": null,
+        "replayCommand": "VANTA_CASE=browser.expansion.patrols-and-lunges-stay-on-solid-ground npm run test:browser"
+      }
+    },
+    {
+      "id": "browser.expansion.storage-capacity-failures-freeze-play-and-retry-without-losing-progress",
+      "severity": "P1",
+      "rule": "Freeze the game and offer a retry without losing either copy.",
+      "subsystem": "save",
+      "scenario": "storage capacity failures freeze play and retry without losing progress",
+      "status": "open",
+      "firstSeen": "2027-01-02T13:16:00.183Z",
+      "firstRunId": "player-evaluation-042786f",
+      "occurrenceCount": 1,
+      "linkedTests": [
+        "browser.expansion.storage-capacity-failures-freeze-play-and-retry-without-losing-progress"
+      ],
+      "regression": {
+        "caseId": "browser.expansion.storage-capacity-failures-freeze-play-and-retry-without-losing-progress",
+        "kind": "linked"
+      },
+      "lastSeen": "2027-01-02T13:16:00.183Z",
+      "lastRunId": "player-evaluation-042786f",
+      "environment": {
+        "source": "Player evaluation",
+        "revision": "042786f"
+      },
+      "lastObserved": {},
+      "expected": "Freeze the game and offer a retry without losing either copy.",
+      "actual": "Storage-capacity failure allowed continued play without a visible warning or retry.",
+      "evidence": {
+        "runId": "player-evaluation-042786f",
+        "timestamp": "2027-01-02T13:16:00.183Z",
+        "tracePath": null,
+        "replayCommand": "VANTA_CASE=browser.expansion.storage-capacity-failures-freeze-play-and-retry-without-losing-progress npm run test:browser"
+      }
+    },
+    {
+      "id": "browser.expansion.two-ordinary-jumps-reach-the-silent-bell-without-its-clapper",
+      "severity": "P2",
+      "rule": "Keep both ordinary jumps possible and explain that the bell needs the clapper.",
+      "subsystem": "tutorial",
+      "scenario": "two ordinary jumps reach the silent bell without its clapper",
+      "status": "open",
+      "firstSeen": "2027-01-02T13:16:00.183Z",
+      "firstRunId": "player-evaluation-042786f",
+      "occurrenceCount": 1,
+      "linkedTests": [
+        "browser.expansion.two-ordinary-jumps-reach-the-silent-bell-without-its-clapper"
+      ],
+      "regression": {
+        "caseId": "browser.expansion.two-ordinary-jumps-reach-the-silent-bell-without-its-clapper",
+        "kind": "linked"
+      },
+      "lastSeen": "2027-01-02T13:16:00.183Z",
+      "lastRunId": "player-evaluation-042786f",
+      "environment": {
+        "source": "Player evaluation",
+        "revision": "042786f"
+      },
+      "lastObserved": {},
+      "expected": "Keep both ordinary jumps possible and explain that the bell needs the clapper.",
+      "actual": "The hint described the bell balcony as unreachable before acquiring Echo Step.",
+      "evidence": {
+        "runId": "player-evaluation-042786f",
+        "timestamp": "2027-01-02T13:16:00.183Z",
+        "tracePath": null,
+        "replayCommand": "VANTA_CASE=browser.expansion.two-ordinary-jumps-reach-the-silent-bell-without-its-clapper npm run test:browser"
+      }
+    },
     {
       "id": "browser.review.full-tutorial-window-for-echo-step",
       "severity": "P2",

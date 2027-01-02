@@ -27,8 +27,11 @@ const FIXED_DT = 1 / 60;
 let simulationAccumulator = 0;
 let jumpQueued = false, attackQueued = false, dashQueued = false, mapOpen = false;
 const legacy2d = new URLSearchParams(location.search).has('legacy2d');
-const developerDepth = new URLSearchParams(location.search).has('depthLab') || localStorage.getItem('vanta.devDepthLab') === '1';
-const hasCampaignSave = () => ['echoes-vanta-save-v2', 'echoes-vanta-save-v2.backup', 'echoes-vanta-save-v1'].some(key => localStorage.getItem(key) !== null);
+function storedValue(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+const developerDepth = new URLSearchParams(location.search).has('depthLab') || storedValue('vanta.devDepthLab') === '1';
+const hasCampaignSave = () => ['echoes-vanta-save-v2', 'echoes-vanta-save-v2.backup', 'echoes-vanta-save-v1'].some(key => storedValue(key) !== null);
 depthButton?.classList.toggle('hidden', !developerDepth);
 depthClose?.classList.toggle('hidden', !developerDepth);
 continueButton?.classList.toggle('hidden', !hasCampaignSave());
@@ -61,7 +64,7 @@ function resize(){ dpr=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHei
 addEventListener('resize',resize); resize();
 document.querySelector('#title-help').onclick = titleHelp;
 addEventListener('keydown',e=>{
-  if (launchError.open) return;
+  if (launchError.open || document.querySelector('#save-error').open) return;
   if (title.classList.contains('active') && ['F1','?'].includes(e.key)) {
     e.preventDefault();
     if (!e.repeat) titleHelp();
@@ -133,6 +136,11 @@ async function returnToTitle() {
   title.classList.add('active');
   continueButton.classList.toggle('hidden', !hasCampaignSave());
 }
+document.querySelector('#save-discard').onclick = () => {
+  if (!window.confirm('Leave this descent and lose all progress since the last successful save?')) return;
+  document.querySelector('#save-error').close();
+  returnToTitle();
+};
 depthVictoryClose.addEventListener('click',returnToTitle);
 document.querySelector('#map-title').addEventListener('click',returnToTitle);
 replayButton.onclick=()=>{endCard.classList.add('hidden');resetGame();};

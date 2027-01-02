@@ -199,7 +199,7 @@ function availablePassage() {
 }
 
 function updateTouchControls() {
-  touchPad?.show(!saveLocked && !depthMapOpen && !victoryOverlayOpen && !inVision(), availablePassage(),sword.cooldown>0 && !sword.guard);
+  touchPad?.show(!saveLocked && !saveError.open && !depthMapOpen && !victoryOverlayOpen && !inVision(), availablePassage(),sword.cooldown>0 && !sword.guard);
 }
 
 const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'};
@@ -234,6 +234,39 @@ function parseCampaignSave(raw, legacy = false) {
   return parseCheckpoint(raw,CAMPAIGN_ROOMS,ROOM_DESIGNS,legacy);
 }
 
+const saveError = document.querySelector('#save-error');
+let pendingStart, pendingVision, pendingRepair;
+
+function warnSave(message) {
+  releaseInputs();
+  status.textContent = 'PROGRESS NOT SAVED // RETRY SAVE';
+  saveError.querySelector('p').textContent = message;
+  if (!saveError.open) saveError.showModal();
+  updateTouchControls();
+  return false;
+}
+
+function storageWarning(error) {
+  return warnSave(error?.name === 'QuotaExceededError'
+    ? 'Browser storage is full. Free some space without clearing this game’s site data, then retry. This descent is paused until you decide.'
+    : 'The browser could not store this checkpoint. Allow site storage and retry before closing this tab.');
+}
+
+saveError.oncancel = event=>event.preventDefault();
+document.querySelector('#save-retry').onclick = () => {
+  if (!saveCampaign()) return;
+  saveError.close();
+  status.textContent = 'CHECKPOINT SAVED';
+  clock.getDelta();
+  if (pendingVision != null) {
+    const training = pendingVision;
+    pendingVision = null;
+    watch(training);
+  }
+  updateTouchControls();
+  if (manualTicks) window.__vantaTest.publishState();
+};
+
 function readCampaignSave() {
   const primary = parseCampaignSave(localStorage.getItem(SAVE_KEY));
   const backupRaw = localStorage.getItem(BACKUP_SAVE_KEY);
@@ -241,7 +274,8 @@ function readCampaignSave() {
   const saved = chooseCheckpoint(primary,backup);
   if (saved && saved === backup) {
     // Copy from a validated source. Never swap damaged bytes into the backup.
-    localStorage.setItem(SAVE_KEY,backupRaw);
+    try { localStorage.setItem(SAVE_KEY,backupRaw); }
+    catch (error) { pendingRepair = error; }
   }
   if (saved || primary || backup) return saved;
   return parseCampaignSave(localStorage.getItem(LEGACY_SAVE_KEY),true);
@@ -254,17 +288,24 @@ function saveCampaign() {
     const backupRaw = localStorage.getItem(BACKUP_SAVE_KEY);
     const current = parseCampaignSave(primaryRaw);
     const backup = parseCampaignSave(backupRaw);
-    const previous = chooseCheckpoint(current,backup);
+    // A confirmed restart replaces the previous descent only after the first
+    // new checkpoint fits. A retry must also respect a different tab's work.
+    if (pendingStart) {
+      pendingStart.snapshot ??= {primaryRaw,backupRaw};
+      if (pendingStart.snapshot.primaryRaw !== primaryRaw || pendingStart.snapshot.backupRaw !== backupRaw) {
+        return warnSave('A different tab changed this descent. Return to the title and use Continue to keep its checkpoint.');
+      }
+    }
+    const previous = pendingStart ? null : chooseCheckpoint(current,backup);
     // Re-read storage at the write, even when a background tab missed the
     // storage event. Room numbers cannot order checkpoints during backtracking.
-    if (!previous && (primaryRaw !== null || backupRaw !== null) &&
-        !(saveRevision === 0 && !current && !backup && campaignId?.startsWith('legacy-'))) return false;
+    if (!pendingStart && !previous && (primaryRaw !== null || backupRaw !== null) &&
+        !(saveRevision === 0 && !current && !backup && campaignId?.startsWith('legacy-'))) return warnSave('Your saved copies conflict or could not be read. Restore a valid copy and retry.');
     if (previous && previous.revision > saveRevision) {
-      status.textContent = 'NEWER CHECKPOINT IN ANOTHER TAB // RELOAD TO CONTINUE';
-      return false;
+      return warnSave('Another tab saved newer progress. Use Continue from the title to load it.');
     }
     if (!campaignId) campaignId = previous?.campaignId || createCampaignId();
-    if (previous?.campaignId && previous.campaignId !== campaignId) return false;
+    if (previous?.campaignId && previous.campaignId !== campaignId) return warnSave('Another descent has replaced this one. Return to the title to load it.');
     const previousProgress = previous?.progress || {};
     const mergeFlags = (current, saved) => Boolean(current || saved);
     const mergeArray = (current, saved) => current.map((value, index) => Boolean(value || saved?.[index]));
@@ -304,16 +345,28 @@ function saveCampaign() {
       timestamp: Date.now()
     };
     if (!validCheckpoint(record,CAMPAIGN_ROOMS,ROOM_DESIGNS) || !preservesProgress(record,previous)) {
-      status.textContent = 'CHECKPOINT INCONSISTENT // PREVIOUS SAVE PRESERVED';
-      return false;
+      return warnSave('This checkpoint could not be validated. Your previous save is unchanged.');
     }
-    if (previous && previous === current) localStorage.setItem(BACKUP_SAVE_KEY,primaryRaw);
+    const rotating = previous && previous === current;
     const primary = JSON.stringify(record);
-    localStorage.setItem(SAVE_KEY, primary);
+    if (rotating) localStorage.setItem(BACKUP_SAVE_KEY,primaryRaw);
+    try { localStorage.setItem(SAVE_KEY,primary); }
+    catch (error) {
+      if (rotating && localStorage.getItem(SAVE_KEY)===primaryRaw && localStorage.getItem(BACKUP_SAVE_KEY)===primaryRaw) {
+        if (backupRaw == null) localStorage.removeItem(BACKUP_SAVE_KEY);
+        else localStorage.setItem(BACKUP_SAVE_KEY,backupRaw);
+      }
+      throw error;
+    }
+    if (pendingStart) {
+      pendingStart = null;
+      localStorage.removeItem(BACKUP_SAVE_KEY);
+      localStorage.removeItem(LEGACY_SAVE_KEY);
+    }
     lastCheckpoint = {primary, backup: localStorage.getItem(BACKUP_SAVE_KEY), record};
     saveRevision = nextRevision;
     return true;
-  } catch (error) { console.warn('Vanta save unavailable', error); return false; }
+  } catch (error) { return storageWarning(error); }
 }
 
 // Background renderers can briefly read an old localStorage snapshot. If two
@@ -340,7 +393,7 @@ window.addEventListener('storage', event => {
       localStorage.setItem(BACKUP_SAVE_KEY,backup);
     }
     localStorage.setItem(SAVE_KEY, primary);
-  } catch (error) { console.warn('Vanta checkpoint recovery failed', error); }
+  } catch (error) { storageWarning(error); }
 });
 
 function loadCampaign() {
@@ -388,14 +441,6 @@ function loadCampaign() {
     lastSafeFooting = {x: heroState.x, y: heroState.y};
     return true;
   } catch (error) { console.warn('Vanta save is invalid', error); return false; }
-}
-
-function clearCampaignSave() {
-  try {
-    localStorage.removeItem(SAVE_KEY);
-    localStorage.removeItem(BACKUP_SAVE_KEY);
-    localStorage.removeItem(LEGACY_SAVE_KEY);
-  } catch {}
 }
 
 function regionTint(room) {
@@ -605,6 +650,15 @@ function updatePilgrimClips(dt, axis) {
 }
 
 function makeEnemy(type, startX) {
+  // Keep the feet of each patrol on one continuous bank, including lunges.
+  let west=-8.25,east=8.25;
+  for (const {left,right} of roomGaps) {
+    if (startX >= left-.6 && startX <= right+.6) {
+      startX = startX < (left+right)/2 ? left-1.2 : right+1.2;
+    }
+    if (startX < left) east = Math.min(east,left-.55);
+    else west = Math.max(west,right+.55);
+  }
   const group = new THREE.Group();
   const boss = type === 'warden';
   const cantor = type === 'cantor';
@@ -629,7 +683,7 @@ function makeEnemy(type, startX) {
   group.userData = {
     type, boss, cantor, stagger:0, hp: maxHp, maxHp, bar, fill, visual, hit: 0, cooldown: boss ? .8 : 0,
     pattern: 0, counterWindow: 0, counterPromptDelay: 0, counterPrompted: false,
-    patrol: startX, spawnId: boss ? 'warden-arena' : `${type}-room-${roomIndex}`,
+    west, east, patrol: startX, spawnId: boss ? 'warden-arena' : `${type}-room-${roomIndex}`,
     state: 'rest', stateTime: 0, attackDirection: 1, testStationary: false
   };
   return group;
@@ -743,6 +797,7 @@ function setGuide(page) {
 }
 
 function watch(training, replay = false) {
+  if (saveError.open) { pendingVision = training; return; }
   if (replay) closeGuide();
   releaseInputs();
   showVision(renderer, disposeObject3D, simCore, training, () => {
@@ -812,7 +867,7 @@ function spawnRoomEnemies(index) {
 }
 
 function moveToRoom(target, spawnX = -8.3, reason = 'DESCENT CONTINUES', enterChapel = false) {
-  if (saveLocked) return false;
+  if (saveLocked || saveError.open) return false;
   const destination = CAMPAIGN_ROOMS[target];
   if (!destination) return false;
   inChapel = enterChapel;
@@ -840,7 +895,7 @@ function moveToRoom(target, spawnX = -8.3, reason = 'DESCENT CONTINUES', enterCh
 function resetCampaign() {
   inChapel = false;
   Object.assign(sword,swordplay());
-  clearCampaignSave();
+  pendingStart = {};
   campaignId = createCampaignId();
   saveRevision = 0;
   saveLocked = false;
@@ -1271,7 +1326,7 @@ function updateEnemyAI(dt, elapsed) {
         foe.userData.stateTime -= dt;
         if (foe.userData.stateTime <= 0) { foe.userData.state = 'lunge'; foe.userData.stateTime = .18; status.textContent = 'WALKER CROOK LUNGE // JUMP CLEAR'; }
       } else if (foe.userData.state === 'lunge') {
-        foe.position.x += foe.userData.attackDirection * 3.8 * dt;
+        foe.position.x = THREE.MathUtils.clamp(foe.position.x+foe.userData.attackDirection*3.8*dt,foe.userData.west,foe.userData.east);
         foe.userData.stateTime -= dt;
         if (Math.abs(dx) < 1.25 && heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0 && heroState.y < .55) {
           if (tryParry(foe.position.x,foe)) continue;
@@ -1321,6 +1376,7 @@ function updateEnemyAI(dt, elapsed) {
       }
     }
 
+    if (!foe.userData.testStationary) foe.position.x = THREE.MathUtils.clamp(foe.position.x,foe.userData.west,foe.userData.east);
     foe.userData.hit = Math.max(0, foe.userData.hit - dt);
   }
   for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -1463,15 +1519,26 @@ async function setup() {
   scene.add(attackTrail);
   updateLabHealth();
   spawnRoomEnemies(roomIndex);
+  // A targeted late-room trial needs a coherent set of prerequisites too.
+  function prepareRoom(index) {
+    if (index < 18 || saveLocked || saveError.open) return;
+    labProgress.visited[8] = labProgress.visited[17] = roomSealBroken[17] = true;
+    labProgress.echoStep = labProgress.bellFound = labProgress.bellRung = true;
+    labProgress.memory = labProgress.liftOpen = true;
+    if (index >= 21) labProgress.visited[20] = roomSealBroken[20] = true;
+    if (index >= 22) labProgress.visited[21] = labProgress.bossDefeated = true;
+  }
   window.__prompt04EnterRoom = index => {
     const target = LEGACY_ROOM_ALIASES[index] ?? index;
     if (target < 0 || target >= CAMPAIGN_ROOMS.length) return false;
+    prepareRoom(target);
     heroState.x = target === 0 ? -1.2 : -8.3;
     moveToRoom(target, heroState.x, 'TEST ROOM');
     return true;
   };
   window.__vantaEnterRoom = index => {
     if (index < 0 || index >= CAMPAIGN_ROOMS.length) return false;
+    prepareRoom(index);
     return moveToRoom(index, index === 0 ? -1.2 : -8.3, 'DEVELOPER TEST');
   };
   window.__vantaCampaignState = () => ({
@@ -1512,7 +1579,7 @@ async function setup() {
       ...(manualTicks && {
         step(count = 1) {
           if (!Number.isInteger(count) || count < 0 || count > 36000) throw new RangeError('Invalid tick count');
-          for (let i = 0; i < count && !saveLocked && !depthMapOpen && !victoryOverlayOpen && !inVision() && !root.classList.contains('hidden'); i++) simulateTick();
+          for (let i = 0; i < count && !saveLocked && !saveError.open && !depthMapOpen && !victoryOverlayOpen && !inVision() && !root.classList.contains('hidden'); i++) simulateTick();
           return window.__prompt03Metrics;
         },
         // Targeted trials share a page but never inherit inputs, cooldowns or progression.
@@ -1524,6 +1591,7 @@ async function setup() {
           attackCanDamage = false;
           pilgrimMixer?.stopAllAction();
           pilgrimActionName = '';
+          prepareRoom(roomIndex);
           if (bellApproach) {
             labProgress.visited[17] = roomSealBroken[17] = true;
             labProgress.echoStep = labProgress.bellFound = true;
@@ -1577,14 +1645,14 @@ async function setup() {
     pointerY = event.clientY / window.innerHeight - .5;
   });
   window.addEventListener('keydown', event => {
-    if (root.classList.contains('hidden')) return;
+    if (saveError.open || root.classList.contains('hidden')) return;
     const key = event.key.toLowerCase();
     if (['escape', 'f1', '?', 'i', ' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'k', 'l', 'shift', 'm', 'e', '`'].includes(key)) event.preventDefault();
     if (event.repeat && (!keys.has(key) || [' ', 'j', 'k', 'l', 'shift', 'm', 'e'].includes(key))) return;
     press(key,true);
   });
   function press(key, keyboard = false) {
-    if (saveLocked || victoryOverlayOpen || root.classList.contains('hidden')) return;
+    if (saveLocked || saveError.open || victoryOverlayOpen || root.classList.contains('hidden')) return;
     if (inVision()) return;
     if (['m','escape','i','f1','?'].includes(key)) {
       setGuide(key === 'i' ? 'journal' : key === 'f1' || key === '?' ? 'about' : 'map');
@@ -1983,7 +2051,7 @@ async function setup() {
     if (root.classList.contains('hidden')) { raf = 0; return; }
     raf = requestAnimationFrame(animateLoop);
     const frameDt = Math.min(clock.getDelta(), 1);
-    if (inVision()) return;
+    if (saveError.open || inVision()) return;
     if (depthMapOpen || victoryOverlayOpen) { renderer.render(scene, camera); return; }
     // Give a new player a little extra reaction time at the first takeoff.
     // Only the wall clock changes. Every physics step is still 1/120 second.
@@ -1994,7 +2062,7 @@ async function setup() {
     while (simAccumulator >= FIXED_DT && stepCount < 240) {
       simulateTick();
       simAccumulator -= FIXED_DT;
-      if (inVision() || victoryOverlayOpen) { simAccumulator = 0; return; }
+      if (saveError.open || inVision() || victoryOverlayOpen) { simAccumulator = 0; return; }
       stepCount += 1;
     }
     particles.rotation.y += frameDt * .018;
@@ -2029,6 +2097,7 @@ export async function startCampaign({continueRun = false} = {}) {
   releaseInputs();
   lastCheckpoint = null;
   waitingAfterFall = false;
+  pendingVision = pendingStart = pendingRepair = null;
   const restored = continueRun && loadCampaign();
   saveLocked = continueRun && !restored;
   if (saveLocked) {
@@ -2049,7 +2118,8 @@ export async function startCampaign({continueRun = false} = {}) {
   victoryOverlayOpen = depthComplete && !continueRun;
   document.querySelector('#depth-victory')?.classList.toggle('hidden', !victoryOverlayOpen);
   // Merely opening Continue must not invalidate the active tab's revision.
-  if (!restored || saveRevision === 0) saveCampaign();
+  if (pendingRepair) storageWarning(pendingRepair);
+  else if (!restored || saveRevision === 0) saveCampaign();
   if (manualTicks) window.__vantaTest.publishState();
   if (!continueRun) watch(false);
   else updateTouchControls();

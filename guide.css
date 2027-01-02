@@ -214,10 +214,12 @@
   #vision button,#vision #vision-next { font-size:10px; padding:6px 8px; }
   #lesson { font-size:12px; }
 }
-#launch-error {
+#save-error small { color:#ffbf74; text-transform:uppercase; letter-spacing:.18em; }
+#save-error h2 { color:#ffcea2; padding-top:6px; }
+:is(#launch-error,#save-error) {
   width:min(440px,92vw); max-height:90dvh; color:#efe1cb; background:#091321;
   border:1px solid #b9915d; padding:24px; font:16px/1.45 Georgia,serif;
 }
-#launch-error::backdrop { background:#050a13ce; }
-#launch-error h2 { margin:0; font:normal 26px Georgia,serif; }
-#launch-error button { display:inline-block; margin:4px; min-height:44px; padding:10px 14px; }
+:is(#launch-error,#save-error)::backdrop { background:#050a13ce; }
+:is(#launch-error,#save-error) h2 { margin:0; font:normal 26px Georgia,serif; }
+:is(#launch-error,#save-error) button { display:inline-block; margin:4px; min-height:44px; padding:10px 14px; }

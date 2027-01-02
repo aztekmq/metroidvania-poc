@@ -276,7 +276,7 @@ function instruction(id, p, hero, gap, enemy, seal, waiting, passage, done, safe
   if (id === 2 && !p.collectedShards[id]) return ['','Memory shard','Touch the bright shard to heal and gain a vitality diamond.'];
   if ((id === 2 || id === 4) && !p.brokenWalls[id]) return ['slash','Behind the cracks','Hit cracked stone twice with ' + strike + ' to uncover a relic.'];
   if (id === 3 && !p.visited[4]) return ['','Unsteady stone','Cracked ledges crumble. Keep moving after you land.'];
-  if (id === 8 && !p.echoStep) return ['right','A silent bell','The balcony is too high. Seek its clapper to the right.'];
+  if (id === 8 && !p.echoStep) return ['right',hero.onBalcony ? 'The clapper is missing' : 'A silent bell','Even here the bell needs its clapper. Seek it to the right in Reservoir Sluice.'];
   if (id === 6 && !p.visited[7]) return ['','Your journal', touch ? 'Open Map → Journal to review your discoveries.' : 'Press I to read your journal. M shows your next goal.'];
   if (passage && !touch) return ['','Side passage', passage === 'w' ? 'Press W to ascend.' : 'Press S to descend.'];
 }
