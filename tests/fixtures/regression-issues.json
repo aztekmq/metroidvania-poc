@@ -1,7 +1,106 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2027-01-01T19:40:16.836Z",
+  "updatedAt": "2027-01-02T12:55:26.129Z",
   "issues": [
+    {
+      "id": "browser.review.full-tutorial-window-for-echo-step",
+      "severity": "P2",
+      "rule": "Require a landing under the bell on the 1.78 unit balcony",
+      "subsystem": "tutorial",
+      "scenario": "Every second jump timing during Echo Step practice",
+      "status": "open",
+      "firstSeen": "2027-01-02T12:55:26.129Z",
+      "firstRunId": "player-evaluation-34fddaf",
+      "occurrenceCount": 1,
+      "linkedTests": [
+        "browser.review.full-tutorial-window-for-echo-step"
+      ],
+      "regression": {
+        "caseId": "browser.review.full-tutorial-window-for-echo-step",
+        "kind": "linked"
+      },
+      "lastSeen": "2027-01-02T12:55:26.129Z",
+      "lastRunId": "player-evaluation-34fddaf",
+      "environment": {
+        "source": "Player evaluation",
+        "revision": "34fddaf"
+      },
+      "lastObserved": {},
+      "expected": "Require a landing under the bell on the 1.78 unit balcony",
+      "actual": "A 1.64 unit jump was marked successful.",
+      "evidence": {
+        "runId": "player-evaluation-34fddaf",
+        "timestamp": "2027-01-02T12:55:26.129Z",
+        "tracePath": null,
+        "replayCommand": "VANTA_CASE=browser.review.full-tutorial-window-for-echo-step npm run test:browser"
+      }
+    },
+    {
+      "id": "browser.review.full-tutorial-window-for-first-jump",
+      "severity": "P2",
+      "rule": "Only advertise safe timings and only celebrate an unharmed landing",
+      "subsystem": "tutorial",
+      "scenario": "Every grounded takeoff while running east from Floodline Wake",
+      "status": "open",
+      "firstSeen": "2027-01-02T12:55:26.129Z",
+      "firstRunId": "player-evaluation-34fddaf",
+      "occurrenceCount": 1,
+      "linkedTests": [
+        "browser.review.full-tutorial-window-for-first-jump"
+      ],
+      "regression": {
+        "caseId": "browser.review.full-tutorial-window-for-first-jump",
+        "kind": "linked"
+      },
+      "lastSeen": "2027-01-02T12:55:26.129Z",
+      "lastRunId": "player-evaluation-34fddaf",
+      "environment": {
+        "source": "Player evaluation",
+        "revision": "34fddaf"
+      },
+      "lastObserved": {},
+      "expected": "Only advertise safe timings and only celebrate an unharmed landing",
+      "actual": "Eight of 33 advertised timings caused damage while claiming success.",
+      "evidence": {
+        "runId": "player-evaluation-34fddaf",
+        "timestamp": "2027-01-02T12:55:26.129Z",
+        "tracePath": null,
+        "replayCommand": "VANTA_CASE=browser.review.full-tutorial-window-for-first-jump npm run test:browser"
+      }
+    },
+    {
+      "id": "browser.saves.unrecoverable-bytes-remain-unchanged-and-surface-recovery-state",
+      "severity": "P1",
+      "rule": "Keep the player on the title screen until recovery or explicit restart",
+      "subsystem": "save",
+      "scenario": "Continue with no valid copy",
+      "status": "open",
+      "firstSeen": "2027-01-02T12:55:26.129Z",
+      "firstRunId": "player-evaluation-34fddaf",
+      "occurrenceCount": 1,
+      "linkedTests": [
+        "browser.saves.unrecoverable-bytes-remain-unchanged-and-surface-recovery-state"
+      ],
+      "regression": {
+        "caseId": "browser.saves.unrecoverable-bytes-remain-unchanged-and-surface-recovery-state",
+        "kind": "linked"
+      },
+      "lastSeen": "2027-01-02T12:55:26.129Z",
+      "lastRunId": "player-evaluation-34fddaf",
+      "environment": {
+        "source": "Player evaluation",
+        "revision": "34fddaf"
+      },
+      "lastObserved": {},
+      "expected": "Keep the player on the title screen until recovery or explicit restart",
+      "actual": "A corrupted save allowed unsaved gameplay.",
+      "evidence": {
+        "runId": "player-evaluation-34fddaf",
+        "timestamp": "2027-01-02T12:55:26.129Z",
+        "tracePath": null,
+        "replayCommand": "VANTA_CASE=browser.saves.unrecoverable-bytes-remain-unchanged-and-surface-recovery-state npm run test:browser"
+      }
+    },
     {
       "id": "browser.telegraphs.warden-attack-warning-precedes-counter-cue-and-expiry",
       "severity": "P2",
@@ -72,6 +171,72 @@
       }
     },
     {
+      "id": "renderer.retry.after-init-failure",
+      "severity": "P2",
+      "rule": "Reinitialize the renderer and resume gameplay on retry",
+      "subsystem": "renderer",
+      "scenario": "Begin with WebGL unavailable and retry after recovery",
+      "status": "open",
+      "firstSeen": "2027-01-02T12:55:26.129Z",
+      "firstRunId": "player-evaluation-34fddaf",
+      "occurrenceCount": 1,
+      "linkedTests": [
+        "renderer.retry.after-init-failure"
+      ],
+      "regression": {
+        "caseId": "renderer.retry.after-init-failure",
+        "kind": "linked"
+      },
+      "lastSeen": "2027-01-02T12:55:26.129Z",
+      "lastRunId": "player-evaluation-34fddaf",
+      "environment": {
+        "source": "Player evaluation",
+        "revision": "34fddaf"
+      },
+      "lastObserved": {},
+      "expected": "Reinitialize the renderer and resume gameplay on retry",
+      "actual": "WebGL initialization failure prevented recovery.",
+      "evidence": {
+        "runId": "player-evaluation-34fddaf",
+        "timestamp": "2027-01-02T12:55:26.129Z",
+        "tracePath": null,
+        "replayCommand": "VANTA_CASE=renderer.retry.after-init-failure npm run test:browser"
+      }
+    },
+    {
+      "id": "save.progression.backup-recovery",
+      "severity": "P1",
+      "rule": "Restore the intact backup and retain permanent progress on autosave",
+      "subsystem": "save",
+      "scenario": "Continue and fall after damaging only progression in a completed campaign",
+      "status": "open",
+      "firstSeen": "2027-01-02T12:55:26.129Z",
+      "firstRunId": "player-evaluation-34fddaf",
+      "occurrenceCount": 1,
+      "linkedTests": [
+        "save.progression.backup-recovery"
+      ],
+      "regression": {
+        "caseId": "save.progression.backup-recovery",
+        "kind": "linked"
+      },
+      "lastSeen": "2027-01-02T12:55:26.129Z",
+      "lastRunId": "player-evaluation-34fddaf",
+      "environment": {
+        "source": "Player evaluation",
+        "revision": "34fddaf"
+      },
+      "lastObserved": {},
+      "expected": "Restore the intact backup and retain permanent progress on autosave",
+      "actual": "Two shards, Echo Step and the Warden flag were lost on Continue and the next fall overwrote the backup.",
+      "evidence": {
+        "runId": "player-evaluation-34fddaf",
+        "timestamp": "2027-01-02T12:55:26.129Z",
+        "tracePath": null,
+        "replayCommand": "VANTA_CASE=save.progression.backup-recovery npm run test:browser"
+      }
+    },
+    {
       "id": "save.same-campaign.stale-tab-overwrite",
       "severity": "P0",
       "rule": "newer same-campaign checkpoints are not overwritten by stale tabs",
@@ -100,6 +265,72 @@
         "timestamp": "2027-01-01T19:40:16.836Z",
         "tracePath": null,
         "replayCommand": "VANTA_CASE=stale-tab npm run test:browser"
+      }
+    },
+    {
+      "id": "unit.unit.every-distinct-reproduction-must-pass-before-verification",
+      "severity": "P1",
+      "rule": "Replay and verify every distinct sequence",
+      "subsystem": "regression",
+      "scenario": "Two input sequences produce the same symptom",
+      "status": "open",
+      "firstSeen": "2027-01-02T12:55:26.129Z",
+      "firstRunId": "player-evaluation-34fddaf",
+      "occurrenceCount": 1,
+      "linkedTests": [
+        "unit.unit.every-distinct-reproduction-must-pass-before-verification"
+      ],
+      "regression": {
+        "caseId": "unit.unit.every-distinct-reproduction-must-pass-before-verification",
+        "kind": "linked"
+      },
+      "lastSeen": "2027-01-02T12:55:26.129Z",
+      "lastRunId": "player-evaluation-34fddaf",
+      "environment": {
+        "source": "Player evaluation",
+        "revision": "34fddaf"
+      },
+      "lastObserved": {},
+      "expected": "Replay and verify every distinct sequence",
+      "actual": "A partial set of passing replays verified distinct failures.",
+      "evidence": {
+        "runId": "player-evaluation-34fddaf",
+        "timestamp": "2027-01-02T12:55:26.129Z",
+        "tracePath": null,
+        "replayCommand": "npm test"
+      }
+    },
+    {
+      "id": "unit.unit.successful-conditional-retries-do-not-become-required-cases",
+      "severity": "P2",
+      "rule": "Retain required regressions and allow conditional passes to expire",
+      "subsystem": "regression",
+      "scenario": "A passing retry after a failed browser check",
+      "status": "open",
+      "firstSeen": "2027-01-02T12:55:26.129Z",
+      "firstRunId": "player-evaluation-34fddaf",
+      "occurrenceCount": 1,
+      "linkedTests": [
+        "unit.unit.successful-conditional-retries-do-not-become-required-cases"
+      ],
+      "regression": {
+        "caseId": "unit.unit.successful-conditional-retries-do-not-become-required-cases",
+        "kind": "linked"
+      },
+      "lastSeen": "2027-01-02T12:55:26.129Z",
+      "lastRunId": "player-evaluation-34fddaf",
+      "environment": {
+        "source": "Player evaluation",
+        "revision": "34fddaf"
+      },
+      "lastObserved": {},
+      "expected": "Retain required regressions and allow conditional passes to expire",
+      "actual": "Successful retry blocked later runs.",
+      "evidence": {
+        "runId": "player-evaluation-34fddaf",
+        "timestamp": "2027-01-02T12:55:26.129Z",
+        "tracePath": null,
+        "replayCommand": "npm test"
       }
     }
   ]

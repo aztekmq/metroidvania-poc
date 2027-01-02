@@ -13,6 +13,7 @@ const cases = [];
 const coverage = {bounded: true, scenarioCap: 14, scenarios: [], replayedTraces: 0};
 const index = await loadIssueIndex();
 const queue = regressionCases(index);
+const linked = new Set(index.issues.flatMap(issue=>issue.linkedTests));
 const full = context.kind === 'full';
 
 async function readOptionalJson(filePath) {
@@ -27,6 +28,9 @@ if (full) {
       const issueId = issueIdFor(item);
       // Replay the current campaign inputs even on a successful playthrough.
       const test = {caseId: `replay.${item.caseId}`, group: 'replay', name: `replay ${item.caseId}`, issueId};
+      // A trace captured only on failure may disappear when the source
+      // passes. Its permanent reproduction is queued from the index above.
+      test.dynamic = item.caseId !== 'campaign.traversal.ordinary-input-stalls' && !linked.has(test.caseId);
       const trace = await readOptionalJson(path.resolve(ROOT, item.details.tracePath));
       if (trace) queue.push({...test, trace});
       else cases.push({...test, status: 'blocked', message: `missing trace: ${item.details.tracePath}`});

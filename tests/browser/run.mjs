@@ -10,6 +10,7 @@ import {playCampaign} from '../support/campaign.mjs';
 import {issueIdFor, loadIssueIndex} from '../support/issues.mjs';
 import {checkGuide, checkTouchGuide, observeSound} from './guide.mjs';
 import {checkTouchControls} from './touch.mjs';
+import {checkpointRecovery, retryRenderer, firstJumpWindow, echoStepWindow} from './review.mjs';
 import {verifyLoop} from './loop.mjs';
 
 const cases = [];
@@ -47,6 +48,9 @@ if (browser.error) {
       // its own context. A retry never replaces the original observation.
       const retry = await execute({group: 'replay', name: `focused reproduction for ${caseId}`, caseId: replayId, issueId: issueIdFor(result)});
       if (result.status === 'fail') result.details.confirmation = retry.status === 'pass' ? 'intermittent' : retry.status === 'blocked' ? 'blocked' : 'reproduced';
+      // A successful one-off retry is evidence for this run, not a permanent
+      // requirement. Failed reproductions and previously linked replays persist.
+      retry.dynamic = !linked.has(replayId) && retry.status !== 'fail';
       results.push(retry);
     }
     for (const item of results) {
@@ -271,21 +275,32 @@ if (browser.error) {
   }));
 
   await run('saves', 'unrecoverable bytes remain unchanged and surface recovery state', async () => withCampaign(async ({page}) => {
-    await page.evaluate(() => { localStorage.setItem('echoes-vanta-save-v2', '{broken'); localStorage.removeItem('echoes-vanta-save-v2.backup'); });
+    const healthy = await page.evaluate(() => {
+      const good = window.__vantaTest.saveBytes().primary;
+      localStorage.setItem('echoes-vanta-save-v2', '{broken');
+      localStorage.setItem('echoes-vanta-save-v2.backup', '{}');
+      return good;
+    });
     await page.reload();
-    await page.getByRole('button', {name: /Continue descent/i}).click();
-    await page.waitForFunction(() => /SAVE CORRUPTED/.test(document.querySelector('#depth-status')?.textContent || ''), null, {timeout: 10000});
+    await page.locator('#continue-button').click();
+    await page.locator('#launch-error[open]').waitFor();
+    assert.ok(await page.locator('#depth-prototype').isHidden());
+    const before = await state(page);
     await page.keyboard.down('d');
     const after = await page.evaluate(() => window.__vantaTest.step(250));
     await page.keyboard.up('d');
-    assert.equal(after.deaths, 1, 'death must exercise the autosave path');
-    await page.evaluate(() => window.__vantaEnterRoom(3));
+    assert.equal(await page.evaluate(() => window.__vantaEnterRoom(3)), false);
+    for (const field of ['deaths','tick','controllerX','roomIndex']) assert.equal(after[field],before[field]);
+    await page.locator('#launch-back').click();
+    await page.locator('#continue-button').click();
+    await page.locator('#launch-error[open]').waitFor();
     const bytes = await page.evaluate(() => window.__vantaTest.saveBytes());
-    assert.deepEqual(bytes, {primary: '{broken', backup: null, legacy: null});
-    await page.reload();
-    await page.getByRole('button', {name: /Continue descent/i}).click();
-    await page.waitForFunction(() => document.querySelector('#depth-status')?.textContent.includes('SAVE CORRUPTED'));
-    assert.equal(await page.evaluate(() => localStorage.getItem('echoes-vanta-save-v2')), '{broken');
+    assert.deepEqual(bytes, {primary: '{broken', backup: '{}', legacy: null});
+    await page.evaluate(raw=>localStorage.setItem('echoes-vanta-save-v2.backup',raw),healthy);
+    await page.locator('#launch-retry').click();
+    await page.waitForFunction(()=>!document.querySelector('#depth-prototype').classList.contains('loading'));
+    assert.equal(await page.evaluate(()=>window.__vantaTest.saveBytes().primary), healthy);
+    assert.ok(await page.evaluate(()=>window.__vantaTest.step(5).tick) > before.tick);
     return {deaths: after.deaths, preserved: true};
   }, {manualTicks: true}));
 
@@ -345,6 +360,20 @@ if (browser.error) {
     assert.ok(seen.some(text => /RESET POSITION/.test(text)), `counter cue did not expire: ${seen.join(' | ')}`);
     return {warningIndex, counterIndex, seen};
   }, {manualTicks: true}));
+
+  await run('review','completed checkpoint survives damaged primary and fall',() =>
+    withCampaign(checkpointRecovery,{manualTicks:true}),{caseId:'save.progression.backup-recovery'});
+  await run('review','WebGL recovers on retry after initialization failure',() =>
+    retryRenderer(browser,server),{caseId:'renderer.retry.after-init-failure'});
+  for (const [name,verify] of [['first jump',firstJumpWindow],['echo step',echoStepWindow]]) {
+    await run('review','full tutorial window for '+name, async () => {
+      const wasm = await withCampaign(verify,{manualTicks:true});
+      const js = await withCampaign(verify,{manualTicks:true,blockWasm:true});
+      assert.equal(wasm.backend,'C++ WASM');
+      assert.equal(js.backend,'JS FALLBACK');
+      return {wasm,js};
+    });
+  }
 
   await run('guide', 'opening, help, audio, first crossing and journal replay', () =>
     withCampaign(checkGuide,{manualTicks:true,keepIntro:true,initScript:observeSound}));

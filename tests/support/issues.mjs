@@ -82,38 +82,56 @@ function focusedCommand(item) {
   return 'npm run test:all';
 }
 
+// Version one indexes stored the first trace under "regression". Keep that
+// case ID stable and retain every different input stream alongside it.
+function reproductions(issue) {
+  return [issue.regression,...(issue.additionalRegressions || [])].filter(record=>record?.trace);
+}
+
+function fingerprint(trace) {
+  const {seed, ...replay} = validateTrace(trace);
+  const canonical = JSON.stringify(replay, (_, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]]))
+      : value);
+  return hash(canonical);
+}
+
 export function regressionCases(index) {
-  return index.issues.filter(issue => issue.regression?.trace).map(issue => ({
-    caseId: issue.regression.caseId, issueId: issue.id, group: 'replay',
-    name: `retained regression for ${issue.id}`, trace: issue.regression.trace,
-    rule: issue.regression.rule
-  }));
+  return index.issues.flatMap(issue => reproductions(issue).map(record => ({
+    caseId: record.caseId, issueId: issue.id, group:'replay',
+    name: 'retained regression for ' + issue.id, trace:record.trace, rule:record.rule
+  })));
 }
 
 function keepRegression(issue, item) {
   const details = item.details || {};
   const linked = new Set(issue.linkedTests);
   if (item.caseId && !item.dynamic) linked.add(item.caseId);
-  if (details.trace && !issue.regression?.trace) {
+  const input = details.trace || item.trace;
+  if (input) {
     try {
-      const trace = validateTrace(details.trace);
-      issue.regression = {
-        caseId: `regression.${issue.id}`, trace,
-        rule: item.rule || details.rule || trace.assertion.kind,
-        confirmed: details.confirmation === 'reproduced'
-      };
-      linked.add(issue.regression.caseId);
+      const trace = validateTrace(input);
+      const key = fingerprint(trace);
+      let record = reproductions(issue).find(entry => fingerprint(entry.trace) === key);
+      if (!record) {
+        const first = !issue.regression?.trace;
+        record = {
+          caseId:first ? 'regression.' + issue.id : 'regression.' + key + '.' + issue.id,
+          trace, rule:item.rule || details.rule || trace.assertion.kind, confirmed:false
+        };
+        if (first) issue.regression = record;
+        else (issue.additionalRegressions ??= []).push(record);
+      }
+      if (details.confirmation === 'reproduced' ||
+          (item.caseId === record.caseId && details.rule === record.rule)) record.confirmed = true;
+      linked.add(record.caseId);
       delete issue.traceError;
     } catch (error) {
       issue.traceError = error.message;
     }
   }
-  if (issue.regression && (details.confirmation === 'reproduced' ||
-      (item.caseId === issue.regression.caseId && details.rule === issue.regression.rule))) {
-    issue.regression.confirmed = true;
-  }
-  // A normal executable case already protects its own symptom.
-  if (!issue.regression && linked.size) issue.regression = {caseId: [...linked][0], kind: 'linked'};
+  if (!issue.regression && linked.size) issue.regression = {caseId: [...linked][0], kind:'linked'};
   issue.linkedTests = [...linked];
 }
 
@@ -126,6 +144,7 @@ export async function updateIssueIndex(cases, runMeta = {}, options = {}) {
   const missing = new Set();
   const seen = new Set();
   const results = new Map();
+  const retained = new Map(regressionCases(index).map(item=>[item.caseId,item.trace]));
   const now = runMeta.timestamp || new Date().toISOString();
   const runId = runMeta.runId || null;
 
@@ -134,7 +153,13 @@ export async function updateIssueIndex(cases, runMeta = {}, options = {}) {
     const id = issueIdFor(item);
     const caseId = item.caseId || id;
     // A retry or duplicate can never erase adverse evidence in the same run.
-    if (!results.has(caseId) || item.status !== 'pass') results.set(caseId, item.status);
+    let status = item.status;
+    if (status === 'pass' && retained.has(caseId)) {
+      try {
+        if (fingerprint(item.details?.trace || item.trace) !== fingerprint(retained.get(caseId))) status = 'mismatch';
+      } catch { status = 'mismatch'; }
+    }
+    if (!results.has(caseId) || status !== 'pass') results.set(caseId,status);
     if (item.status !== 'fail' && item.group !== 'player-report') continue;
     let issue = byId.get(id);
     const known = KNOWN_IDS.get(id) || {};
@@ -177,10 +202,11 @@ export async function updateIssueIndex(cases, runMeta = {}, options = {}) {
 
   for (const issue of byId.values()) {
     const {id, linkedTests} = issue;
-    const absent = linkedTests.filter(caseId => !results.has(caseId));
+    const absent = linkedTests.filter(caseId => !results.has(caseId) || results.get(caseId) === 'mismatch');
+    const unconfirmed = reproductions(issue).some(record => record.confirmed === false);
     const blocked = linkedTests.some(caseId => results.has(caseId) && !['fail', 'pass'].includes(results.get(caseId)));
     if (blocked || issue.status === 'blocked') changes.blocked.push(id);
-    if (!linkedTests.length || issue.traceError || issue.regression?.confirmed === false) changes.awaitingRegression.push(id);
+    if (!linkedTests.length || issue.traceError || unconfirmed) changes.awaitingRegression.push(id);
     if (runMeta.kind !== 'full') continue;
     if (absent.length) {
       changes.untested.push(id);
@@ -188,7 +214,7 @@ export async function updateIssueIndex(cases, runMeta = {}, options = {}) {
     }
     if (issue.status !== 'open' || seen.has(id) || !linkedTests.length || issue.traceError || !runId || issue.lastRunId === runId) continue;
     if (!linkedTests.every(caseId => results.get(caseId) === 'pass')) continue;
-    if (issue.regression?.confirmed === false) {
+    if (unconfirmed) {
       changes.intermittent.push(id);
       continue;
     }

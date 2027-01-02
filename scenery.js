@@ -1,3 +1,4 @@
+import {BELL_X} from './traversal.js';
 import * as THREE from 'three';
 import {crops, landscape} from './environment-art.js';
 
@@ -134,7 +135,7 @@ export function dressRoom(parent, room, drained) {
     parent.userData.lights.push({lamp,light,side});
   }
   if (room.bell) {
-    const bell = paint(parent,'bell',3.25,6.6,{height:2.95,z:0});
+    const bell = paint(parent,'bell',BELL_X,6.6,{height:2.95,z:0});
     bell.userData.light = glow(bell,0xffbe57,3.4,-.7,.25);
     parent.userData.bell = bell;
   }

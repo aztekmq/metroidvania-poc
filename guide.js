@@ -201,15 +201,20 @@ export function openGuide(page, rooms, designs, id, progress, seals, complete, r
 
 // A prompt changes only when the player reaches the relevant point or
 // performs the action. An idle player never misses a timed tutorial card.
-function instruction(id, p, hero, gap, enemy, seal, waiting, passage, done) {
+function instruction(id, p, hero, gap, enemy, seal, waiting, passage, done, safeJump) {
   const {x,grounded} = hero;
   if (done) return;
   if (waiting) return ['jump','Try again', 'Hold a direction and press ' + jump + ' just before the edge.'];
   if (id === 0 && !p.visited[1]) {
     if (!grounded && hero.y >= 0 && x > 1) return ['right','In the air','Keep holding ' + right + ' until you land.'];
     if (x < 1.3) return ['right','Cross the Floodline','Hold ' + right + ' to run toward the gold mark.'];
-    if (x < gap.left) return ['jump',x < 2.95 ? 'Get ready' : 'Jump now','Keep holding ' + right + ' and press ' + jump + ' at the mark.'];
-    if (grounded && x > gap.right) return ['right','Across safely','Keep running right to enter the next room.'];
+    if (safeJump) return ['jump','Jump now','Keep holding ' + right + ' and press ' + jump + '.'];
+    if (grounded && x >= gap.left-.55 && x < gap.left) return ['left','Back up','Take a running start so you can clear the water.'];
+    if (x < gap.left) return ['right','Get ready','Keep running. Jump from the gold mark.'];
+    if (grounded && x > gap.right) {
+      if (hero.hp < hero.maxHp) return ['right','Water damage','Jump at the gold mark to avoid the thorns. Keep moving right.'];
+      return ['right','Across safely','Keep running right to enter the next room.'];
+    }
   }
   if (id === 8 && p.bellRung) {
     if (passage === 'e') return ['passage','The bell lift', touch ? 'Tap Use lift to reach the Sunken Seal.' : 'Press E to ride to the Sunken Seal.'];
@@ -257,8 +262,8 @@ function instruction(id, p, hero, gap, enemy, seal, waiting, passage, done) {
 }
 
 let lastTitle, lastBody, glowing;
-export function teach(id, progress, hero, gap, enemy, seal, waiting, passage, complete) {
-  const cue = hints && instruction(id,progress,hero,gap,enemy,seal,waiting,passage,complete);
+export function teach(id, progress, hero, gap, enemy, seal, waiting, passage, complete, safeJump) {
+  const cue = hints && instruction(id,progress,hero,gap,enemy,seal,waiting,passage,complete,safeJump);
   const [action,title,body] = cue || [];
   if (title === lastTitle && body === lastBody) return;
   lastTitle = title;

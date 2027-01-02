@@ -201,10 +201,26 @@ export async function readJson(filePath) {
   return JSON.parse(await readFile(filePath, 'utf8'));
 }
 
+function temporaryCase(item) {
+  // Older reports did not flag one-off retries. An orphaned placeholder
+  // should disappear too, unless the issue index still requires the case.
+  return item.dynamic || (item.caseId.startsWith('replay.focused.') && item.status !== 'fail');
+}
+
+export function missingRequired(previous, cases, linkedMissing = []) {
+  const current = new Set(cases.map(item=>item.caseId));
+  const missing = new Set(linkedMissing);
+  for (const item of previous?.cases || []) {
+    if (current.has(item.caseId) || temporaryCase(item) || ['infrastructure','player-report'].includes(item.group)) continue;
+    missing.add(item.caseId);
+  }
+  return missing;
+}
+
 export function compareRuns(previous, cases) {
   if (!previous) return {firstRun: true, previousRunId: null, newFailures: [], resolvedCases: [], addedTests: cases.map(item => item.caseId), removedTests: [], coverageDrop: false};
-  const previousIds = new Set(previous.caseIds || previous.cases.map(item => item.caseId));
-  const currentIds = new Set(cases.map(item => item.caseId));
+  const previousIds = new Set(previous.cases.filter(item=>!temporaryCase(item)).map(item=>item.caseId));
+  const currentIds = new Set(cases.filter(item=>!temporaryCase(item) && item.group!=='coverage').map(item=>item.caseId));
   const previousFailures = new Set(previous.cases.filter(item => item.status !== 'pass').map(item => item.caseId));
   const passed = new Set(cases.filter(item => item.status === 'pass').map(item => item.caseId));
   const currentFailures = new Set(cases.filter(item => item.status !== 'pass').map(item => item.caseId));

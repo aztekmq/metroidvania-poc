@@ -1,3 +1,4 @@
+import {DT, BALCONY, EAST_LEDGE, BELL_X, LEAP, practiceRun, practiceJump, practiceTick} from './traversal.js';
 import * as THREE from 'three';
 import {addFloor, glow, paint} from './scenery.js';
 import {createCharacter, setPose} from './character-mesh.js';
@@ -20,11 +21,12 @@ export const inVision = () => !panel.hidden;
 
 // Render the story and the practice jump with the same painted actors and
 // renderer as the campaign. These scenes never move the real character.
-export function showVision(renderer, dispose, training, finish) {
+export function showVision(renderer, dispose, core, training, finish) {
   if (inVision()) return;
   const camera = new THREE.PerspectiveCamera(43,1,.1,60);
   let world, actor, halo, bell, fire, motes, stage, frame, previous, elapsed;
-  let manual = false, jumps = 0, y = 0, vy = 0, rest = 0;
+  let manual = false, run = practiceRun(), accumulator = 0, rest = 0;
+  const origin = 5.5;
   const touch = document.documentElement.classList.contains('touch-device');
   const action = touch ? 'Tap Jump' : 'Press Space';
   panel.hidden = sky.hidden = false;
@@ -67,6 +69,11 @@ export function showVision(renderer, dispose, training, finish) {
       world.add(actor);
       halo = glow(world,boss ? 0xff562d : 0xfad284,5,2,.5,3);
       if (training) {
+        for (const {left,right,y} of [BALCONY,EAST_LEDGE]) {
+          paint(world,'stone',(left+right)/2-origin,y+.04,{width:right-left,anchor:1,order:2});
+        }
+        const target = paint(world,'bell',BELL_X-origin,5.1,{height:1.4,order:3});
+        glow(target,0xffda74,2,-.2,.7,4);
         halo.material.color.setHex(0x6ff5ff);
         halo.scale.set(3,.65,1);
       }
@@ -91,35 +98,48 @@ export function showVision(renderer, dispose, training, finish) {
   }
 
   function leap(player) {
-    if (player && !manual) { y = vy = jumps = rest = 0; manual = true; }
-    if (jumps >= 2) return;
-    halo.position.y = y;
-    vy = 6.4;
-    jumps++;
-    cue.textContent = jumps === 1 ? (player ? action + ' again' : 'First jump') : (player ? 'Echo Step!' : 'Second jump');
-    if (player) effect(jumps === 1 ? 'jump' : 'echo');
+    if (player && (!manual || run.phase !== 'air')) {
+      run = practiceRun();
+      manual = true;
+      accumulator = 0;
+      previous = performance.now();
+    }
+    if (!practiceJump(run)) return;
+    halo.position.set(run.x-origin,run.y,.5);
+    cue.textContent = run.jumps === 1 ? (player ? action + ' again' : 'First jump') : 'Second jump';
+    if (player) effect(run.jumps === 1 ? 'jump' : 'echo');
   }
   function practice(dt) {
-    // Slow the demonstration to make the apex easy to see. Player input
-    // uses the actual launch speed, gravity and timing of the campaign.
-    if (!manual) dt *= .65;
-    rest += dt;
-    if (!manual && !reduced.matches && ((!jumps && rest > .55) || (jumps === 1 && vy <= .25))) leap(false);
-    if (jumps) {
-      y += vy*dt - 8*dt*dt;
-      vy -= 16*dt;
-      if (y <= 0) {
-        if (manual) cue.textContent = jumps === 2 ? 'Double jump complete' : action + ' twice to try again';
-        jumps = y = vy = rest = 0;
+    if (!manual && !reduced.matches) {
+      rest += dt;
+      if (run.phase !== 'air' && rest > (run.phase === 'ready' ? .6 : 1.35)) {
+        run = practiceRun();
+        leap(false);
       }
-    } else if (reduced.matches && !manual) cue.textContent = action + ' to try';
-    actor.position.y = y;
-    halo.material.opacity = jumps ? Math.max(0,vy/6.4) : 0;
-    setPose(actor,jumps ? 'air' : rest < .13 ? 'land' : 'idle',1);
+    }
+    accumulator += manual ? dt : dt*.65;
+    while (accumulator >= DT) {
+      if (!manual && run.jumps === 1 && run.vy <= .55 && run.phase === 'air') leap(false);
+      if (run.phase === 'air') {
+        practiceTick(run,core);
+        if (run.phase !== 'air') {
+          rest = 0;
+          const success = run.phase === 'landed';
+          cue.textContent = success ? (manual ? 'Double jump complete' : 'Land beneath the bell')
+            : 'Missed. Jump again at the peak.';
+          if (manual) effect(success ? 'shard' : 'land');
+        }
+      }
+      accumulator -= DT;
+    }
+    if (reduced.matches && !manual && run.phase === 'ready') cue.textContent = action + ' to try';
+    actor.position.set(run.x-origin,run.y,.48);
+    halo.material.opacity = run.phase === 'air' ? Math.max(0,run.vy/LEAP) : 0;
+    setPose(actor,run.phase === 'air' ? 'air' : 'idle',-1);
   }
   function render(now) {
     if (panel.hidden) return;
-    const dt = previous && !document.hidden ? Math.min(.1,(now-previous)/1000) : 0;
+    const dt = previous && !document.hidden ? Math.max(0,Math.min(training && manual ? .5 : .1,(now-previous)/1000)) : 0;
     previous = now;
     elapsed += dt;
     if (!training && !reduced.matches && elapsed > 8) {
@@ -131,7 +151,7 @@ export function showVision(renderer, dispose, training, finish) {
     const time = reduced.matches ? 0 : elapsed;
     const dolly = 1-Math.exp(-.28*time);
     camera.aspect = aspect;
-    camera.position.z = (portrait ? Math.max(14,8/aspect) : 10) - dolly;
+    camera.position.z = (portrait ? Math.max(14,9.4/aspect) : training ? Math.max(10.5,17/aspect) : 10) - dolly;
     const height = 2*(camera.position.z-.48)*Math.tan(camera.fov*Math.PI/360);
     camera.position.x = portrait ? 0 : -height*aspect*.226;
     camera.position.y = (training ? 2.05 : stage === 0 ? 3.45 : 1.9) - (portrait ? height*.202 : 0);

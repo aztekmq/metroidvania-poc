@@ -1,3 +1,5 @@
+import {DT as FIXED_DT, LEAP, RUN, GRAVITY, HAZARD_HEIGHT, EAST_LEDGE, BALCONY, landedOn, underBell, runningJump} from './traversal.js';
+import {chooseCheckpoint, parseCheckpoint, preservesProgress, validCheckpoint, SAVE_VERSION, SHARD_ROOMS} from './checkpoint.js';
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 import {GLTFLoader} from 'https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 import {openGuide, closeGuide, teach, learningGap} from './guide.js';
@@ -67,7 +69,6 @@ let roomLabel;
 let roomLight;
 let depthMapOpen = false;
 let victoryOverlayOpen = false;
-const SAVE_VERSION = 2;
 const SAVE_KEY = 'echoes-vanta-save-v2';
 const LEGACY_SAVE_KEY = 'echoes-vanta-save-v1';
 const BACKUP_SAVE_KEY = 'echoes-vanta-save-v2.backup';
@@ -122,7 +123,7 @@ const ROOM_DESIGNS = [
   {platforms: [{left:-6.8,right:-4.1,y:1.3},{left:-2.8,right:.1,y:2.0},{left:1.8,right:4.5,y:1.15},{left:5.2,right:7.8,y:2.25}], hazards:[{left:-1.1,right:-.3,kind:'flood surge'}], story:'The gold disc holds back the water. Two blows will break it.'},
   {platforms: [{left:-7.2,right:-4.2,y:1.1},{left:-2.5,right:.4,y:1.8},{left:2.0,right:4.8,y:1.15},{left:5.5,right:7.6,y:2.1}], moving:[{left:-.5,right:1.6,y:2.8,amplitude:1.1,speed:.55,phase:2.2}], story:'The votive lamps mark the path to the gallery.'},
   {platforms: [{left:-7.6,right:-5.0,y:1.6},{left:-4.0,right:-1.3,y:2.3},{left:.1,right:2.8,y:1.15},{left:3.8,right:7.2,y:2.0}], collapse:[{left:-4.0,right:-1.3,y:2.3,collapseDelay:.5}], hazards:[{left:2.9,right:3.6,kind:'falling masonry'}], story:'Look up at the edges of the nave for a passage to the balcony.'},
-  {platforms: [{left:-7.2,right:-4.8,y:1.25},{left:-2.7,right:-.1,y:2.05},{left:1.75,right:5.15,y:1.78},{left:5.7,right:7.7,y:1.25}], hazards:[{left:-4.1,right:-3.3,kind:'bell resonance'}], story:'The old bell hangs high above the east balcony.'},
+  {platforms: [{left:-7.2,right:-4.8,y:1.25},{left:-2.7,right:-.1,y:2.05},BALCONY,EAST_LEDGE], hazards:[{left:-4.1,right:-3.3,kind:'bell resonance'}], story:'The old bell hangs high above the east balcony.'},
   {platforms: [{left:-7.3,right:-4.5,y:1.15},{left:-3.4,right:-.8,y:2.35},{left:.1,right:2.3,y:1.3},{left:3.2,right:6.5,y:2.0}], moving:[{left:-1.2,right:1.0,y:3.05,amplitude:1.05,speed:.7,phase:.4}], story:'A high passage leads back to the nave.'},
   {platforms: [{left:-7.2,right:-4.8,y:1.35},{left:-3.5,right:-.5,y:1.9},{left:.9,right:3.3,y:1.15},{left:4.3,right:7.3,y:2.4}], breakable:{x:-7.9,y:1.2,width:.75,optionalReward:'choir sigil'}, hazards:[{left:3.4,right:4.1,kind:'hanging bell'}], story:'A memory glows below the moving platform.'},
   {platforms: [{left:-7.3,right:-4.4,y:1.0},{left:-2.9,right:-.2,y:2.1},{left:1.0,right:3.7,y:1.15},{left:4.7,right:7.8,y:2.2}], collapse:[{left:4.7,right:7.8,y:2.2,collapseDelay:.7}], hazards:[{left:-.4,right:.4,kind:'choir drop'}], story:'The clapper was swept east with the water. The seal guards the reservoir.'},
@@ -188,7 +189,7 @@ function availablePassage() {
 }
 
 function updateTouchControls() {
-  touchPad?.show(!depthMapOpen && !victoryOverlayOpen && !inVision(), availablePassage());
+  touchPad?.show(!saveLocked && !depthMapOpen && !victoryOverlayOpen && !inVision(), availablePassage());
 }
 
 const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'};
@@ -196,7 +197,7 @@ function earnedMaxHp() {
   return 3 + labProgress.collectedShards.filter(Boolean).length + labProgress.optionalRewards.filter(Boolean).length;
 }
 const clock = new THREE.Clock();
-const FIXED_DT = 1 / 120;
+
 let simAccumulator = 0;
 let simulationTime = 0;
 
@@ -220,36 +221,20 @@ function createCampaignId() {
 }
 
 function parseCampaignSave(raw, legacy = false) {
-  try {
-    const record = JSON.parse(raw || 'null');
-    if (!record || typeof record !== 'object' || !record.progress || !Array.isArray(record.roomSealBroken)) return null;
-    if (legacy) return {...record, version: SAVE_VERSION, campaignId: `legacy-${record.timestamp || Date.now()}`, revision: 0};
-    if (record.version !== SAVE_VERSION || typeof record.campaignId !== 'string' || !record.campaignId) return null;
-    if (!Number.isSafeInteger(record.revision) || record.revision < 0 ||
-        !Number.isInteger(record.roomIndex) || !CAMPAIGN_ROOMS[record.roomIndex] ||
-        !Array.isArray(record.progress.visited) ||
-        ['collectedShards', 'brokenWalls', 'optionalRewards'].some(key => record.progress[key] != null && !Array.isArray(record.progress[key]))) return null;
-    return record;
-  } catch {
-    return null;
-  }
-}
-
-function hasCampaignSaveRecord() {
-  return [SAVE_KEY, BACKUP_SAVE_KEY, LEGACY_SAVE_KEY].some(key => localStorage.getItem(key) !== null);
+  return parseCheckpoint(raw,CAMPAIGN_ROOMS,ROOM_DESIGNS,legacy);
 }
 
 function readCampaignSave() {
-  const primaryRaw = localStorage.getItem(SAVE_KEY);
-  const primary = parseCampaignSave(primaryRaw);
-  if (primary) return primary;
+  const primary = parseCampaignSave(localStorage.getItem(SAVE_KEY));
   const backupRaw = localStorage.getItem(BACKUP_SAVE_KEY);
   const backup = parseCampaignSave(backupRaw);
-  if (backup) {
-    try { localStorage.setItem(SAVE_KEY, backupRaw); } catch {}
-    return backup;
+  const saved = chooseCheckpoint(primary,backup);
+  if (saved && saved === backup) {
+    // Copy from a validated source. Never swap damaged bytes into the backup.
+    localStorage.setItem(SAVE_KEY,backupRaw);
   }
-  return parseCampaignSave(localStorage.getItem(LEGACY_SAVE_KEY), true);
+  if (saved || primary || backup) return saved;
+  return parseCampaignSave(localStorage.getItem(LEGACY_SAVE_KEY),true);
 }
 
 function saveCampaign() {
@@ -257,10 +242,13 @@ function saveCampaign() {
   try {
     const primaryRaw = localStorage.getItem(SAVE_KEY);
     const backupRaw = localStorage.getItem(BACKUP_SAVE_KEY);
-    const previous = parseCampaignSave(primaryRaw) || parseCampaignSave(backupRaw);
+    const current = parseCampaignSave(primaryRaw);
+    const backup = parseCampaignSave(backupRaw);
+    const previous = chooseCheckpoint(current,backup);
     // Re-read storage at the write, even when a background tab missed the
     // storage event. Room numbers cannot order checkpoints during backtracking.
-    if (!previous && (primaryRaw !== null || backupRaw !== null)) return false;
+    if (!previous && (primaryRaw !== null || backupRaw !== null) &&
+        !(saveRevision === 0 && !current && !backup && campaignId?.startsWith('legacy-'))) return false;
     if (previous && previous.revision > saveRevision) {
       status.textContent = 'NEWER CHECKPOINT IN ANOTHER TAB // RELOAD TO CONTINUE';
       return false;
@@ -303,7 +291,11 @@ function saveCampaign() {
       depthComplete: mergeFlags(depthComplete, previous?.depthComplete),
       timestamp: Date.now()
     };
-    if (primaryRaw && parseCampaignSave(primaryRaw)) localStorage.setItem(BACKUP_SAVE_KEY, primaryRaw);
+    if (!validCheckpoint(record,CAMPAIGN_ROOMS,ROOM_DESIGNS) || !preservesProgress(record,previous)) {
+      status.textContent = 'CHECKPOINT INCONSISTENT // PREVIOUS SAVE PRESERVED';
+      return false;
+    }
+    if (previous && previous === current) localStorage.setItem(BACKUP_SAVE_KEY,primaryRaw);
     const primary = JSON.stringify(record);
     localStorage.setItem(SAVE_KEY, primary);
     lastCheckpoint = {primary, backup: localStorage.getItem(BACKUP_SAVE_KEY), record};
@@ -328,8 +320,13 @@ window.addEventListener('storage', event => {
   }
   if (event.newValue === primary || localStorage.getItem(SAVE_KEY) !== event.newValue) return;
   try {
-    if (backup === null) localStorage.removeItem(BACKUP_SAVE_KEY);
-    else localStorage.setItem(BACKUP_SAVE_KEY, backup);
+    // Never restore an invalid or regressive snapshot over a good copy.
+    const stored = parseCampaignSave(localStorage.getItem(BACKUP_SAVE_KEY));
+    if (stored?.campaignId === campaignId && !preservesProgress(record,stored)) return;
+    const candidate = parseCampaignSave(backup);
+    if (candidate && preservesProgress(record,candidate) && preservesProgress(candidate,stored)) {
+      localStorage.setItem(BACKUP_SAVE_KEY,backup);
+    }
     localStorage.setItem(SAVE_KEY, primary);
   } catch (error) { console.warn('Vanta checkpoint recovery failed', error); }
 });
@@ -717,7 +714,7 @@ function setGuide(page) {
 function watch(training, replay = false) {
   if (replay) closeGuide();
   releaseInputs();
-  showVision(renderer, disposeObject3D, training, () => {
+  showVision(renderer, disposeObject3D, simCore, training, () => {
     clock.getDelta();
     releaseInputs();
     if (replay) setGuide('journal');
@@ -732,15 +729,15 @@ function watch(training, replay = false) {
 
 function markJump(parent, gap) {
   const path = new THREE.Group();
-  const start = gap.left - .87;
+  const start = gap.left - .55;
   const mark = glow(path,0xffb84b,1.75,.08,.96,4);
   mark.scale.y = .45;
   mark.position.x = start;
   // Sample the actual running jump parabola (4.2 horizontal, 6.4 launch).
   for (let i=0; i<=14; i++) {
     const t = .8*i/14;
-    const point = glow(path,0xffce67,i ? .32 : .6,.13+6.4*t-8*t*t,.98,4);
-    point.position.x = start + 4.2*t;
+    const point = glow(path,0xffce67,i ? .32 : .6,.13+LEAP*t+GRAVITY*t*t/2,.98,4);
+    point.position.x = start + RUN*t;
   }
   parent.add(path);
   parent.userData.jumpPath = path;
@@ -776,6 +773,7 @@ function spawnRoomEnemies(index) {
 }
 
 function moveToRoom(target, spawnX = -8.3, reason = 'DESCENT CONTINUES') {
+  if (saveLocked) return false;
   const destination = CAMPAIGN_ROOMS[target];
   if (!destination) return false;
   roomIndex = destination.id;
@@ -915,7 +913,7 @@ function buildRoom(index) {
   if (room.id === 17 && roomSealBroken[17] && !labProgress.echoStep) { echoClapper = makeEchoClapper(); scene.add(echoClapper); }
   if (memoryShard) disposeObject3D(memoryShard);
   memoryShard = null;
-  if ([2, 10, 19].includes(room.id) && !labProgress.collectedShards[room.id]) {
+  if (SHARD_ROOMS.includes(room.id) && !labProgress.collectedShards[room.id]) {
     memoryShard = makeMemoryShard();
     memoryShard.position.set(room.id === 2 ? 3.8 : room.id === 10 ? -2.2 : 2.7, room.id === 19 ? 1.8 : 1.05, .15);
     scene.add(memoryShard);
@@ -1365,11 +1363,11 @@ async function setup() {
       ...(manualTicks && {
         step(count = 1) {
           if (!Number.isInteger(count) || count < 0 || count > 36000) throw new RangeError('Invalid tick count');
-          for (let i = 0; i < count && !depthMapOpen && !victoryOverlayOpen && !inVision() && !root.classList.contains('hidden'); i++) simulateTick();
+          for (let i = 0; i < count && !saveLocked && !depthMapOpen && !victoryOverlayOpen && !inVision() && !root.classList.contains('hidden'); i++) simulateTick();
           return window.__prompt03Metrics;
         },
         // Targeted trials share a page but never inherit inputs, cooldowns or progression.
-        resetFixture({roomIndex, x, face}) {
+        resetFixture({roomIndex, x, face, bellApproach = false}) {
           resetCampaign();
           releaseInputs();
           simulationTime = hurtTimer = recoveryTimer = landingPulse = attackElapsed = attackPulse = 0;
@@ -1377,7 +1375,12 @@ async function setup() {
           attackCanDamage = false;
           pilgrimMixer?.stopAllAction();
           pilgrimActionName = '';
+          if (bellApproach) {
+            labProgress.visited[17] = roomSealBroken[17] = true;
+            labProgress.echoStep = labProgress.bellFound = true;
+          }
           moveToRoom(roomIndex, x, 'TEST ROOM');
+          if (bellApproach) heroState.vx = -RUN;
           heroState.face = face;
           hero.position.set(x, 0, .2);
           publishState();
@@ -1432,7 +1435,7 @@ async function setup() {
     press(key,true);
   });
   function press(key, keyboard = false) {
-    if (victoryOverlayOpen || root.classList.contains('hidden')) return;
+    if (saveLocked || victoryOverlayOpen || root.classList.contains('hidden')) return;
     if (inVision()) return;
     if (['m','escape','i','f1','?'].includes(key)) {
       setGuide(key === 'i' ? 'journal' : key === 'f1' || key === '?' ? 'about' : 'map');
@@ -1473,8 +1476,8 @@ async function setup() {
       attackPulse = .55;
     }
     if (key === ' ' || key === 'w' || key === 'arrowup') {
-      if (heroState.grounded) { effect('jump'); heroState.vy = 6.4; heroState.grounded = false; heroState.onBalcony = false; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Takeoff'; jumpPulse = 1; }
-      else if (labProgress.echoStep && heroState.jumpsUsed < 1) { effect('echo'); heroState.vy = 6.4; heroState.jumpsUsed = 1; heroState.jumpPhase = 'Takeoff'; status.textContent = 'ECHO STEP // SECOND JUMP'; }
+      if (heroState.grounded) { effect('jump'); heroState.vy = LEAP; heroState.grounded = false; heroState.onBalcony = false; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Takeoff'; jumpPulse = 1; }
+      else if (labProgress.echoStep && heroState.jumpsUsed < 1) { effect('echo'); heroState.vy = LEAP; heroState.jumpsUsed = 1; heroState.jumpPhase = 'Takeoff'; status.textContent = 'ECHO STEP // SECOND JUMP'; }
     }
     if ((key === 'l' || key === 'shift') && heroState.dash <= 0 && heroState.dashCooldown <= 0) {
       effect('dash');
@@ -1506,7 +1509,9 @@ async function setup() {
   function publishState() {
     updateCharacterArt();
     updateTouchControls();
-    teach(roomIndex,labProgress,heroState,roomGaps[0],enemies[0],roomSeal,waitingAfterFall,availablePassage(),depthComplete);
+    const safeJump = roomIndex === 0 && heroState.x > 2.5 && heroState.x < roomGaps[0].left &&
+      runningJump(simCore,heroState,roomGaps[0],roomHazards[0]);
+    teach(roomIndex,labProgress,heroState,roomGaps[0],enemies[0],roomSeal,waitingAfterFall,availablePassage(),depthComplete,safeJump);
     const path = roomDecor.userData.jumpPath;
     if (path) path.visible = learningGap(roomIndex,labProgress) && heroState.x < roomGaps[0].right;
     const gripPoint = new THREE.Vector3();
@@ -1581,7 +1586,7 @@ async function setup() {
     const axis = (keys.has('d') || keys.has('arrowright') || touchPad?.right ? 1 : 0)
       - (keys.has('a') || keys.has('arrowleft') || touchPad?.left ? 1 : 0);
     if (axis && axis !== heroState.face) { previousFace = heroState.face; heroState.face = axis; turnTimer = .14; }
-    const speed = heroState.dash > 0 ? 11 : 4.2;
+    const speed = heroState.dash > 0 ? 11 : RUN;
     heroState.vx = simCore.stepHorizontal(heroState.vx, axis, dt, speed);
     heroState.x += heroState.vx * dt;
     heroState.x = THREE.MathUtils.clamp(heroState.x, -8.8, 8.8);
@@ -1656,15 +1661,13 @@ async function setup() {
     }
     if (!heroState.grounded) {
       const previousY = heroState.y;
-      heroState.vy = simCore.stepVertical(heroState.vy, -16, dt);
+      heroState.vy = simCore.stepVertical(heroState.vy, GRAVITY, dt);
       heroState.y += heroState.vy * dt;
-      const landingPlatform = roomPlatforms.find(platform => platform.active && heroState.vy < 0 && previousY >= platform.y && heroState.y <= platform.y && heroState.x >= platform.left && heroState.x <= platform.right);
+      const landingPlatform = roomPlatforms.find(platform => platform.active && landedOn(platform,heroState,previousY));
       if (landingPlatform) {
         heroState.y = landingPlatform.y; heroState.platformY = landingPlatform.y; heroState.vy = 0; heroState.grounded = true; heroState.onBalcony = true; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Landing'; landingPulse = .18;
         if (landingPlatform.collapseDelay && landingPlatform.collapseTimer <= 0) { landingPlatform.collapseTimer = landingPlatform.collapseDelay; status.textContent = 'STONE GIVES WAY // MOVE NOW'; }
-        const bellX = bellAssembly?.position.x ?? 3.25;
-        const bellBalcony = landingPlatform && landingPlatform.y > 1.6 && Math.abs(heroState.x - bellX) < 1.05;
-        if (roomIndex === 8 && bellBalcony && labProgress.echoStep && !labProgress.bellRung) {
+        if (roomIndex === 8 && underBell(landingPlatform,heroState.x) && labProgress.echoStep && !labProgress.bellRung) {
           labProgress.bellRung = true; labProgress.liftOpen = true; labProgress.memory = true;
           if (bellAssembly) { bellAssembly.userData.rung = true; bellAssembly.userData.light.material.opacity = 1; }
           if (eastGrille) eastGrille.visible = false;
@@ -1686,7 +1689,7 @@ async function setup() {
     if (!heroState.grounded && heroState.jumpPhase === 'Takeoff' && heroState.vy < 5.2) heroState.jumpPhase = 'Ascent';
     if (!heroState.grounded && heroState.vy <= 2.2 && heroState.vy >= -2.2) heroState.jumpPhase = 'Apex';
     if (!heroState.grounded && heroState.vy < -2.2) heroState.jumpPhase = 'Fall';
-    const unsafeFooting = roomHazards.some(hazard => heroState.x >= hazard.left && heroState.x <= hazard.right && heroState.y < .28);
+    const unsafeFooting = roomHazards.some(hazard => heroState.x >= hazard.left && heroState.x <= hazard.right && heroState.y < HAZARD_HEIGHT);
     const nearGap = roomGaps.some(gap => heroState.x >= gap.left - .45 && heroState.x <= gap.right + .45);
     if (heroState.grounded && !nearGap && !unsafeFooting) {
       lastSafeFooting = {x: heroState.x, y: heroState.y};
@@ -1696,7 +1699,7 @@ async function setup() {
     hero.position.y = heroState.y;
     hero.scale.set(1, 1, 1);
     hazardCooldown = Math.max(0, hazardCooldown - dt);
-    const activeHazard = roomHazards.find(hazard => heroState.x >= hazard.left && heroState.x <= hazard.right && heroState.y < .28);
+    const activeHazard = roomHazards.find(hazard => heroState.x >= hazard.left && heroState.x <= hazard.right && heroState.y < HAZARD_HEIGHT);
     if (activeHazard && hazardCooldown <= 0 && heroState.dashInvuln <= 0) {
       heroState.hp = Math.max(0, heroState.hp - 1);
       heroState.hitCooldown = .7;
@@ -1829,26 +1832,41 @@ async function setup() {
     particles.rotation.y += frameDt * .018;
     renderWorld(frameDt);
   }
-  animateLoop();
+}
+
+async function ensureScene() {
+  if (initialized) return;
+  setupPromise ??= setup().catch(error => {
+    setupPromise = null;
+    renderer?.dispose();
+    renderer = null;
+    throw error;
+  });
+  await setupPromise;
+}
+
+function startLoop() {
+  clock.getDelta();
+  simAccumulator = 0;
+  if (!raf && animateLoop) animateLoop();
 }
 
 export async function openDepthPrototype() {
-  if (!initialized && !setupPromise) setupPromise = setup();
-  if (setupPromise) await setupPromise;
-  if (initialized && raf === 0 && animateLoop) animateLoop();
+  await ensureScene();
+  startLoop();
 }
 
 export async function startCampaign({continueRun = false} = {}) {
-  await openDepthPrototype();
+  await ensureScene();
   releaseInputs();
   lastCheckpoint = null;
   waitingAfterFall = false;
-  const saveRecordExists = hasCampaignSaveRecord();
   const restored = continueRun && loadCampaign();
-  saveLocked = continueRun && saveRecordExists && !restored;
+  saveLocked = continueRun && !restored;
   if (saveLocked) {
     victoryOverlayOpen = false;
-    root.classList.remove('hidden');
+    closeDepthPrototype();
+    root.classList.add('hidden');
     document.querySelector('#depth-victory')?.classList.add('hidden');
     if (manualTicks) window.__vantaTest.publishState();
     status.textContent = 'SAVE CORRUPTED // RECOVERY FAILED // BEGIN A NEW DESCENT';
@@ -1867,6 +1885,8 @@ export async function startCampaign({continueRun = false} = {}) {
   if (manualTicks) window.__vantaTest.publishState();
   if (!continueRun) watch(false);
   else updateTouchControls();
+  startLoop();
+  return true;
 }
 
 export function closeDepthPrototype() {

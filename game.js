@@ -61,6 +61,7 @@ function resize(){ dpr=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHei
 addEventListener('resize',resize); resize();
 document.querySelector('#title-help').onclick = titleHelp;
 addEventListener('keydown',e=>{
+  if (launchError.open) return;
   if (title.classList.contains('active') && ['F1','?'].includes(e.key)) {
     e.preventDefault();
     if (!e.repeat) titleHelp();
@@ -76,6 +77,8 @@ addEventListener('keydown',e=>{
   if(k==='m'&&running){mapOpen=!mapOpen;mapOverlay.classList.toggle('hidden',!mapOpen);}
 });
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+const launchError = document.querySelector('#launch-error');
+document.querySelector('#launch-back').onclick = () => launchError.close();
 async function launchUnifiedCampaign(continueRun = false) {
   startAudio();
   title.classList.remove('active');
@@ -86,16 +89,30 @@ async function launchUnifiedCampaign(continueRun = false) {
   depthPrototype.classList.remove('hidden');
   try {
     const lab = await import('./three-room.js');
-    await lab.startCampaign({continueRun});
+    if (await lab.startCampaign({continueRun}) === false) {
+      showLaunchError('Save recovery failed', 'The checkpoint and backup could not be restored. Your saves are unchanged. Return to the title or retry after restoring a copy.');
+    }
   } catch (error) {
+    showLaunchError('The world could not load', 'Check your connection and WebGL support, then retry. You can also return to the title.');
+    console.error(error);
+  } finally {
+    depthPrototype.classList.remove('loading');
+  }
+
+  function showLaunchError(heading, message) {
     depthPrototype.classList.add('hidden');
     stopAudio();
     document.querySelector('#game-shell').inert = false;
     title.classList.add('active');
-    document.querySelector('#depth-status').textContent='WEBGL CAMPAIGN UNAVAILABLE — CHECK NETWORK OR GPU';
-    console.error(error);
-  } finally {
-    depthPrototype.classList.remove('loading');
+    launchError.querySelector('h2').textContent = heading;
+    launchError.querySelector('p').textContent = message;
+    document.querySelector('#launch-retry').onclick = () => {
+      launchError.close();
+      // A new run still needs the normal overwrite confirmation.
+      if (continueRun) launchUnifiedCampaign(true);
+      else startButton.click();
+    };
+    launchError.showModal();
   }
 }
 startButton.onclick=()=>{

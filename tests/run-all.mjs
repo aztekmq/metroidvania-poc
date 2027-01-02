@@ -9,6 +9,7 @@ import {
   createRunId,
   reportContext,
   compareRuns,
+  missingRequired,
   parseTap,
   makeReport,
   validateReport,
@@ -153,18 +154,20 @@ allCases = allCases.map((item, index) => {
   return {...item, caseId: `aggregate.duplicate-${item.caseId}-${index}`, status: 'blocked', message: `duplicate case ID in aggregate: ${item.caseId}`};
 });
 const reportRunMeta = {runId, kind: 'full', seed, timestamp: new Date().toISOString(), environment: manifest.environment};
-const currentCaseIds = new Set(allCases.map(item => item.caseId));
-const comparison = compareRuns(previous, allCases);
 const issueUpdate = await updateIssueIndex(allCases, reportRunMeta);
 // Missing required cases remain blocked across runs. Never recycle a past
 // failure as if it had been observed in the current build.
-const missing = new Set(issueUpdate.missing);
-for (const item of previous?.cases || []) {
-  if (!currentCaseIds.has(item.caseId) && !item.dynamic && !['infrastructure', 'player-report'].includes(item.group)) missing.add(item.caseId);
-}
+const missing = missingRequired(previous, allCases, issueUpdate.missing);
 for (const caseId of missing) {
-  allCases.push({caseId, group: 'coverage', name: 'required case did not run', status: 'blocked', message: 'Missing current evidence'});
+  const supplied = allCases.find(item=>item.caseId === caseId);
+  if (supplied) {
+    supplied.status = 'blocked';
+    supplied.message = 'Evidence did not match the retained reproduction';
+  } else {
+    allCases.push({caseId, group: 'coverage', name: 'required case did not run', status: 'blocked', message: 'Missing current evidence'});
+  }
 }
+const comparison = compareRuns(previous, allCases);
 const aggregate = makeReport(allCases, {
   reportGroup: 'aggregate',
   kind: 'full',

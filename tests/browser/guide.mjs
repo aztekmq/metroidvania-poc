@@ -112,9 +112,14 @@ export async function checkTouchGuide({page, diagnostics}) {
     return api.state();
   });
   assert.ok(state.echoStep && !state.deaths);
+  await page.evaluate(()=>{
+    const jump = document.querySelector('#try-jump');
+    jump.click();
+    jump.click();
+  });
+  await page.waitForFunction(()=>document.querySelector('#demo-cue').textContent.includes('Missed'));
   await tap('#try-jump');
-  await tap('#try-jump');
-  assert.match(await page.locator('#demo-cue').textContent(),/Echo Step|Double jump complete/);
+  await page.waitForFunction(()=>document.querySelector('#demo-cue').textContent.includes('again'));
   assert.equal(await page.evaluate(()=>window.__vantaTest.step(300).tick),state.tick);
   await tap('#vision-next');
   await tap('.touch-map');
