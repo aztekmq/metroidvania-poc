@@ -12,8 +12,8 @@ try {
   browser = await launchBrowser();
   server = await startStaticServer();
   const session = await openCampaign(browser, server, {
-    manualTicks: true, viewport: trace.viewport, blockPilgrim: trace.environment.blockPilgrim,
-    blockWasm: trace.environment.backend === 'JS FALLBACK'
+    manualTicks: true, viewport: trace.viewport, blockPilgrim: true,
+    blockWasm: trace.environment.backend === 'JS FALLBACK', replayTrace: true
   });
   const result = await runTrace(session.page, trace);
   console.log(JSON.stringify({tracePath, seed: trace.seed, ...result}, null, 2));

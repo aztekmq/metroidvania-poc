@@ -60,7 +60,7 @@ export async function openCampaign(browser, server, options = {}) {
   });
   if (options.initScript) await page.addInitScript(options.initScript);
   try {
-    await page.goto(`${server.url}?vantaTest=1${options.manualTicks ? '&manualTicks=1' : ''}`, {waitUntil: 'domcontentloaded'});
+    await page.goto(`${server.url}?vantaTest=1${options.manualTicks ? '&manualTicks=1' : ''}${options.replayTrace ? '&replayTrace=1' : ''}`, {waitUntil: 'domcontentloaded'});
     const begin = page.getByRole('button', {name:/Begin descent/i});
     if (options.touch) await begin.tap();
     else await begin.click();

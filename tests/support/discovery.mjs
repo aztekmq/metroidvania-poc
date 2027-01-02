@@ -4,8 +4,10 @@ import {runTrace, validateTrace} from './trace.mjs';
 export async function replayFresh(browser, server, trace, options = {}) {
   validateTrace(trace);
   const session = await openCampaign(browser, server, {
-    manualTicks: true, viewport: trace.viewport, blockPilgrim: trace.environment.blockPilgrim,
-    blockWasm: trace.environment.backend === 'JS FALLBACK', ...options
+    // Fixed-tick state replays must not depend on GLB animation scheduling.
+    // The browser artwork and fallback cases exercise both render paths separately.
+    manualTicks: true, viewport: trace.viewport, blockPilgrim: true,
+    blockWasm: trace.environment.backend === 'JS FALLBACK', replayTrace: true, ...options
   });
   try { return await runTrace(session.page, trace); }
   finally { await session.close(); }

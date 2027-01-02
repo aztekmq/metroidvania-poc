@@ -100,6 +100,7 @@ let attackCount = 0;
 const params = new URLSearchParams(location.search);
 const testMode = params.has('vantaTest');
 const manualTicks = testMode && params.has('manualTicks');
+const replayTrace = testMode && params.has('replayTrace');
 const LEGACY_ROOM_ALIASES = [8, 13, 20];
 const CAMPAIGN_ROOMS = [
   {id: 0, name: 'FLOODLINE WAKE', region: 'THE FLOODLINE', theme: 'floodline', right: 1, layout: 'wake', reward: 'movement' },
@@ -828,6 +829,10 @@ function setGuide(page) {
 }
 
 function watch(training, replay = false) {
+  if (replayTrace && training) {
+    releaseInputs();
+    return;
+  }
   if (saveError.open) { pendingVision = training; return; }
   if (replay) closeGuide();
   releaseInputs();
