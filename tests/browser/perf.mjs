@@ -4,6 +4,10 @@ import {startStaticServer} from '../support/static-server.mjs';
 import {makeReport, writeReport} from '../support/report.mjs';
 
 const cases = [];
+// Headless WebGL on the supported development laptop is intentionally noisy,
+// so these are hard regression ceilings rather than a claim of 60 FPS. A run
+// that crosses either ceiling fails the required performance group.
+const PERFORMANCE_BUDGET = Object.freeze({p95Ms: 500, maxMs: 1000});
 const browser = await launchBrowser().catch(error => ({error}));
 if (browser.error) {
   cases.push({group: 'infrastructure', name: 'Chromium launch', status: 'blocked', message: browser.error.message});
@@ -53,7 +57,17 @@ if (browser.error) {
       };
       requestAnimationFrame(sample);
     }));
-    cases.push({group: 'performance', name: 'frame-time percentile is recorded', status: 'pass', details: frameStats});
+    assert.ok(frameStats.p95 <= PERFORMANCE_BUDGET.p95Ms,
+      `frame p95 ${frameStats.p95.toFixed(2)}ms exceeded ${PERFORMANCE_BUDGET.p95Ms}ms`);
+    assert.ok(frameStats.max <= PERFORMANCE_BUDGET.maxMs,
+      `frame max ${frameStats.max.toFixed(2)}ms exceeded ${PERFORMANCE_BUDGET.maxMs}ms`);
+    const frameDetails = {budget: PERFORMANCE_BUDGET, ...frameStats};
+    cases.push({group: 'performance', name: 'frame-time percentile stays within budget', status: 'pass',
+      caseId: 'performance.performance.frame-time-percentile-stays-within-budget', details: frameDetails});
+    // Preserve the original required case ID so historical baselines remain
+    // covered after the assertion was strengthened.
+    cases.push({group: 'performance', name: 'frame-time percentile is recorded', status: 'pass',
+      caseId: 'performance.performance.frame-time-percentile-is-recorded', details: frameDetails});
 
     const before = await session.page.evaluate(() => window.__vantaTest.rendererInfo());
     for (let index = 0; index < 20; index += 1) await session.page.evaluate(room => window.__vantaEnterRoom(room), index % 24);

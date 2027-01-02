@@ -101,6 +101,22 @@ export async function checkGale({page,diagnostics}) {
   assert.ok(!(await advance(page,10)).dashCooldown);
   await atEntrance(page,6,-4.6);
   assert.equal((await passage(page,'Wind Foundry')).area,'aerie');
+  const lockedVolley = await page.evaluate(() => {
+    const api=window.__vantaTest;
+    const initial=api.state();
+    const foe=initial.foes[0];
+    window.__vantaSetHero(foe.x+3,1);
+    api.step();
+    window.__vantaSetHero(foe.x-3,-1);
+    const released=api.step(80);
+    return {state:released.foes[0].state,shots:released.shots.map(shot=>shot.vx)};
+  });
+  assert.equal(lockedVolley.state,'recovery');
+  assert.deepEqual(lockedVolley.shots,[4.3,4.3]);
+  // Start the ordinary duel from a fresh optional-room state so the isolated
+  // direction check cannot change the next player's projectile timing.
+  await atEntrance(page,6,-4.6);
+  assert.equal((await passage(page,'Wind Foundry')).area,'aerie');
   const harrier=await duel(page,'gale');
   assert.equal(harrier.type,'harrier');
   const restored=await resume(page);
@@ -129,7 +145,7 @@ export async function checkGale({page,diagnostics}) {
   assert.match(await page.locator('#room-card').innerText(),/Skybridge/i);
   await page.locator('#map-resume').tap();
   assert.deepEqual(diagnostics.pageErrors,[]);
-  return {harrier,crossed};
+  return {harrier,lockedVolley,crossed};
 }
 
 export async function checkWater({page,diagnostics}) {

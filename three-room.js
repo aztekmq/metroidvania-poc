@@ -82,13 +82,16 @@ let roomLabel;
 let roomLight;
 let depthMapOpen = false;
 let victoryOverlayOpen = false;
-const SAVE_KEY = 'echoes-vanta-save-v2';
+const SAVE_KEY = 'echoes-vanta-save-v3';
 const LEGACY_SAVE_KEY = 'echoes-vanta-save-v1';
-const BACKUP_SAVE_KEY = 'echoes-vanta-save-v2.backup';
+const BACKUP_SAVE_KEY = 'echoes-vanta-save-v3.backup';
+const PREVIOUS_SAVE_KEY = 'echoes-vanta-save-v2';
+const PREVIOUS_BACKUP_SAVE_KEY = 'echoes-vanta-save-v2.backup';
 let campaignId = null;
 let saveRevision = 0;
 let saveLocked = false;
 let lastCheckpoint = null;
+let pendingMigration = false;
 let waitingAfterFall = false;
 let roomEntrySide = 'left';
 let lastSafeFooting = {x: -1.2, y: 0};
@@ -207,7 +210,7 @@ function updateTouchControls() {
   touchPad?.show(!saveLocked && !saveError.open && !depthMapOpen && !victoryOverlayOpen && !inVision(), availablePassage(),sword.cooldown>0 && !sword.guard);
 }
 
-const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'};
+const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle', gripTicks: 0, gripSecure: false};
 resetTravel(heroState);
 function earnedMaxHp() {
   return 3 + labProgress.collectedShards.filter(Boolean).length + labProgress.optionalRewards.filter(Boolean).length;
@@ -274,16 +277,27 @@ document.querySelector('#save-retry').onclick = () => {
 };
 
 function readCampaignSave() {
-  const primary = parseCampaignSave(localStorage.getItem(SAVE_KEY));
-  const backupRaw = localStorage.getItem(BACKUP_SAVE_KEY);
-  const backup = parseCampaignSave(backupRaw);
-  const saved = chooseCheckpoint(primary,backup);
-  if (saved && saved === backup) {
-    // Copy from a validated source. Never swap damaged bytes into the backup.
-    try { localStorage.setItem(SAVE_KEY,backupRaw); }
-    catch (error) { pendingRepair = error; }
+  pendingMigration = false;
+  const readPair = (primaryKey, backupKey) => {
+    const primaryRaw = localStorage.getItem(primaryKey);
+    const backupRaw = localStorage.getItem(backupKey);
+    const primary = parseCampaignSave(primaryRaw);
+    const backup = parseCampaignSave(backupRaw);
+    const saved = chooseCheckpoint(primary,backup);
+    if (saved && saved === backup) {
+      // Copy from a validated source. Never swap damaged bytes into the backup.
+      try { localStorage.setItem(primaryKey,backupRaw); }
+      catch (error) { pendingRepair = error; }
+    }
+    return {primaryRaw,backupRaw,primary,backup,saved};
+  };
+  const current = readPair(SAVE_KEY,BACKUP_SAVE_KEY);
+  if (current.saved || current.primary || current.backup) return current.saved;
+  const previous = readPair(PREVIOUS_SAVE_KEY,PREVIOUS_BACKUP_SAVE_KEY);
+  if (previous.saved || previous.primary || previous.backup) {
+    pendingMigration = Boolean(previous.saved);
+    return previous.saved;
   }
-  if (saved || primary || backup) return saved;
   return parseCampaignSave(localStorage.getItem(LEGACY_SAVE_KEY),true);
 }
 
@@ -799,7 +813,8 @@ function updateBellVisual(dt) {
 }
 
 function updateScore() {
-  scoreMode((sideRoom ? Boolean(sideRoom.foe && !labProgress[sideRoom.reward]) : roomIndex === 21 && !labProgress.bossDefeated) && !inVision(), depthMapOpen && !inVision());
+  const region = inVision() ? 'opening' : currentRoom().theme;
+  scoreMode((sideRoom ? Boolean(sideRoom.foe && !labProgress[sideRoom.reward]) : roomIndex === 21 && !labProgress.bossDefeated) && !inVision(), depthMapOpen && !inVision(), region);
 }
 
 function setGuide(page) {
@@ -931,7 +946,7 @@ function resetCampaign() {
   victoryOverlayOpen = false;
   depthMapOpen = false;
   roomIndex = 0;
-  Object.assign(heroState, {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'});
+  Object.assign(heroState, {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle', gripTicks: 0, gripSecure: false});
   document.querySelector('#depth-map')?.classList.add('hidden');
   document.querySelector('#depth-victory')?.classList.add('hidden');
   if (scene) buildRoom(0);
@@ -1202,8 +1217,22 @@ function tryParry(sourceX,foe) {
   if (!parry(sword,heroState,sourceX,foe?.userData,labProgress.thornMantle)) return false;
   effect('echo');
   emitImpactBurst(hero.position,palette.gold);
-  status.textContent = 'PARRY // COUNTER NOW';
+  const counter = counterReadiness(foe);
+  status.textContent = counter === 'ready'
+    ? 'PARRY // COUNTER NOW'
+    : counter === 'face'
+      ? 'PARRY SUCCESS // FACE THE FOE'
+      : 'PARRY SUCCESS // CLOSE THE DISTANCE';
   return true;
+}
+
+function counterReadiness(foe) {
+  if (!foe) return 'far';
+  const dx = foe.position.x - heroState.x;
+  if (Math.abs(dx) > 2.9) return 'far';
+  if (Math.sign(dx) && Math.sign(dx) !== heroState.face) return 'face';
+  if (heroState.attack > 0 || heroState.attackCooldown > 0 || hurtTimer > 0 || heroState.dash > 0) return 'busy';
+  return 'ready';
 }
 
 function respawnLabHero(reason) {
@@ -1320,12 +1349,18 @@ function updateEnemyAI(dt, elapsed) {
       if (heroState.hp<hp) hurtTimer=.18;
     } else if (foe.userData.type === 'warden') {
       const phase = foe.userData.hp <= 4 ? 3 : foe.userData.hp <= 8 ? 2 : 1;
-      if (foe.userData.counterWindow > 0 && foe.userData.counterPromptDelay <= 0 && !foe.userData.counterPrompted) {
+      if (foe.userData.counterWindow > 0 && foe.userData.counterPromptDelay <= 0) {
+        const readiness = counterReadiness(foe);
+        const prompt = readiness === 'ready'
+          ? 'WARDEN EXPOSED // COUNTER NOW'
+          : readiness === 'face'
+            ? 'WARDEN EXPOSED // FACE THE WARDEN'
+            : 'WARDEN EXPOSED // CLOSE THE DISTANCE';
+        if (!foe.userData.counterPrompted || !status.textContent.startsWith('WARDEN EXPOSED')) status.textContent = prompt;
         foe.userData.counterPrompted = true;
-        status.textContent = 'WARDEN EXPOSED // COUNTER NOW';
       } else if (foe.userData.counterWindow <= 0 && foe.userData.counterPrompted) {
         foe.userData.counterPrompted = false;
-        if (status.textContent === 'WARDEN EXPOSED // COUNTER NOW') status.textContent = 'WARDEN TIDE // RESET POSITION';
+        if (status.textContent.startsWith('WARDEN EXPOSED')) status.textContent = 'WARDEN TIDE // RESET POSITION';
       }
       if (Math.abs(dx) > 2.1) foe.position.x += Math.sign(dx) * (1.3 + phase * .25) * dt;
       foe.position.x = THREE.MathUtils.clamp(foe.position.x, -5.4, 5.4);
@@ -1677,7 +1712,9 @@ async function setup() {
       saveBytes: () => ({
         primary: localStorage.getItem(SAVE_KEY),
         backup: localStorage.getItem(BACKUP_SAVE_KEY),
-        legacy: localStorage.getItem(LEGACY_SAVE_KEY)
+        legacy: localStorage.getItem(LEGACY_SAVE_KEY),
+        previous: localStorage.getItem(PREVIOUS_SAVE_KEY),
+        previousBackup: localStorage.getItem(PREVIOUS_BACKUP_SAVE_KEY)
       }),
       rendererInfo: () => ({
         memory: {...renderer.info.memory},
@@ -1812,6 +1849,7 @@ async function setup() {
       ...(manualTicks && {guard:sword.guard,parryFlash:sword.flash,combo:sword.combo,chain:sword.chain,inChapel:sideRoom===chambers.chapel,
         area:sideRoom?.key || null,hooks:labProgress.hooks,gale:labProgress.gale,drained:labProgress.drained,
         climbing:heroState.climbing,travelMode,passage:availablePassage(),
+        gripTicks:heroState.gripTicks,gripSecure:heroState.gripSecure,
         thornMantle:labProgress.thornMantle,groveLit:roomDecor.userData.grove?.lit,foes:enemies.map(({userData:f,position})=>
           ({type:f.type,x:position.x,hp:f.hp,stagger:f.stagger,state:f.state}))}),
       vx: heroState.vx, vy: heroState.vy,
@@ -2207,7 +2245,10 @@ export async function startCampaign({continueRun = false} = {}) {
   document.querySelector('#depth-victory')?.classList.toggle('hidden', !victoryOverlayOpen);
   // Merely opening Continue must not invalidate the active tab's revision.
   if (pendingRepair) storageWarning(pendingRepair);
-  else if (!restored || saveRevision === 0) saveCampaign();
+  else if (!restored || saveRevision === 0 || pendingMigration) {
+    if (pendingMigration) pendingMigration = false;
+    saveCampaign();
+  }
   if (manualTicks) window.__vantaTest.publishState();
   if (!continueRun) watch(false);
   else updateTouchControls();

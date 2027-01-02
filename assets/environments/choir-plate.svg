@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 1152">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#080817"/><stop offset=".55" stop-color="#1a1230"/><stop offset="1" stop-color="#090b19"/></linearGradient>
+    <radialGradient id="rose"><stop stop-color="#ffb8d8" stop-opacity=".5"/><stop offset=".4" stop-color="#ad3f88" stop-opacity=".17"/><stop offset="1" stop-color="#100b1d" stop-opacity="0"/></radialGradient>
+    <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#f08cc4" stop-opacity=".55"/><stop offset="1" stop-color="#2bc4d3" stop-opacity=".08"/></linearGradient>
+    <pattern id="masonry" width="180" height="110" patternUnits="userSpaceOnUse"><path d="M0 2h180M0 108h180M6 2v106M90 2v106" stroke="#ff8bc7" stroke-opacity=".12" stroke-width="5"/></pattern>
+  </defs>
+  <rect width="2048" height="1152" fill="url(#sky)"/>
+  <ellipse cx="1024" cy="300" rx="560" ry="410" fill="url(#rose)"/>
+  <g fill="#120d22" stroke="#8c4d83" stroke-opacity=".55" stroke-width="10">
+    <path d="M30 800V80h260v300q0-230 210-230t210 230V80h260v720Z"/>
+    <path d="M1280 800V110h240v260q0-220 176-220t176 220V110h146v690Z"/>
+  </g>
+  <g fill="url(#glass)" stroke="#f9a4d8" stroke-opacity=".42" stroke-width="9">
+    <path d="M120 620V220h150v400Z"/><path d="M430 620V260h150v360Z"/><path d="M720 620V180h180v440Z"/>
+    <path d="M1180 620V220h150v400Z"/><path d="M1470 620V165h180v455Z"/><path d="M1770 620V260h150v360Z"/>
+  </g>
+  <g fill="none" stroke="#ffbaea" stroke-opacity=".35" stroke-width="12"><path d="M0 790h2048"/><path d="M190 790V630q0-270 190-270t190 270v160"/><path d="M780 790V500q0-350 244-350t244 350v290"/><path d="M1420 790V630q0-270 190-270t190 270v160"/></g>
+  <g fill="#ffb8e8" opacity=".58"><circle cx="348" cy="210" r="5"/><circle cx="1000" cy="430" r="6"/><circle cx="1650" cy="300" r="5"/><circle cx="1180" cy="160" r="4"/></g>
+  <path d="M0 820h2048v332H0Z" fill="#060913"/>
+  <path d="M0 860h2048v292H0Z" fill="url(#masonry)" opacity=".75"/>
+  <g stroke="#cf72b3" stroke-opacity=".35" stroke-width="8"><path d="M0 932h2048M0 1035h2048"/><path d="M120 860l90 292M390 860l-90 292M710 860l90 292M1030 860l-90 292M1350 860l90 292M1700 860l-90 292"/></g>
+  <path d="M710 930q314-180 628 0v222H710Z" fill="#12091c" stroke="#e7a0d0" stroke-opacity=".28" stroke-width="12"/>
+  <path d="M760 1000q264-130 528 0" fill="none" stroke="#ff6fbe" stroke-opacity=".35" stroke-width="20"/>
+</svg>

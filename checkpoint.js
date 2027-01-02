@@ -2,7 +2,11 @@ import {permanent,validRoutes} from './routes.js';
 
 // Checkpoints contain permanent discoveries. Position, health and revision
 // may change when backtracking, but a later save cannot forget a discovery.
-export const SAVE_VERSION = 2;
+// Version 3 is intentionally a new storage namespace. Older builds can still
+// write their v2 record, but a current build will never read that stale record
+// over a valid v3 campaign. This prevents an old tab from erasing new routes.
+export const SAVE_VERSION = 3;
+export const PREVIOUS_SAVE_VERSION = 2;
 export const SHARD_ROOMS = [2,10,19];
 const arrays = ['visited','collectedShards','brokenWalls','optionalRewards'];
 const flags = ['echoStep','bellFound','bellRung','liftOpen','memory','bossDefeated'];
@@ -39,17 +43,42 @@ export function validCheckpoint(save, rooms, designs) {
     Number.isInteger(hero.hp) && hero.hp > 0 && hero.hp <= hero.maxHp);
 }
 
+function migrateV2(record) {
+  const progress = record.progress || {};
+  return {
+    ...record,
+    version: SAVE_VERSION,
+    progress: {
+      ...progress,
+      // These route fields were introduced after v2. False is the safe
+      // default; already-earned v2 progress is preserved verbatim.
+      thornMantle: Boolean(progress.thornMantle),
+      hooks: Boolean(progress.hooks),
+      gale: Boolean(progress.gale),
+      drained: Boolean(progress.drained),
+      chapelVisited: Boolean(progress.chapelVisited || progress.thornMantle),
+      // Some early v2 records persisted the reward but not the side-room
+      // visit marker. The reward is authoritative because it could only be
+      // granted from that encounter.
+      kilnVisited: Boolean(progress.kilnVisited || progress.hooks),
+      aerieVisited: Boolean(progress.aerieVisited || progress.gale),
+      spanVisited: Boolean(progress.spanVisited)
+    }
+  };
+}
+
 export function parseCheckpoint(raw, rooms, designs, legacy = false) {
   if (!raw) return null;
   try {
     const record = JSON.parse(raw);
     if (legacy) {
-      if (record.version != null && record.version !== 1) return null;
-      record.version = SAVE_VERSION;
+      if (record.version != null && ![1, PREVIOUS_SAVE_VERSION, SAVE_VERSION].includes(record.version)) return null;
       record.campaignId = 'legacy-' + record.timestamp;
       record.revision = 0;
+      if (record.version !== SAVE_VERSION) record.version = PREVIOUS_SAVE_VERSION;
     }
-    return validCheckpoint(record, rooms, designs) ? record : null;
+    const migrated = record.version === PREVIOUS_SAVE_VERSION ? migrateV2(record) : record;
+    return validCheckpoint(migrated, rooms, designs) ? migrated : null;
   } catch { return null; }
 }
 

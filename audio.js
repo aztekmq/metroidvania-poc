@@ -1,5 +1,10 @@
 // Regions share an exploration score. The boss and ambience run on their
 // own gain nodes so changing rooms never cuts off a tail or restarts a cue.
+// These are original instrumental cues shaped by the requested classical
+// moods, not copies of any composition or recording:
+// opening / Mozart-like requiem sorrow, Floodline / Beethoven-like moonlit
+// unease, Choir / Bach-like gothic counterpoint, Reservoir / Vivaldi-like
+// winter turbulence, and Warden / Mussorgsky-like apocalyptic terror.
 const settings = {music:55, effects:75, muted:false};
 const key = 'vanta.audio.v1';
 try {
@@ -14,11 +19,13 @@ let context;
 let playing = false;
 let boss = false;
 let paused = false;
+let score = 'opening';
 let effects;
 let master;
 let foley;
 const loops = {};
 const lastPlayed = {};
+const SCORE_CUES = ['opening','floodline','choir','reservoir','warden'];
 const mute = document.querySelector('#mute-all');
 const music = document.querySelector('#score-volume');
 const sounds = document.querySelector('#effect-volume');
@@ -30,9 +37,10 @@ function mix() {
   master.gain.setTargetAtTime(volume, time, .025);
   effects.gain.setTargetAtTime(settings.effects/100,time,.03);
   const level = (paused ? .32 : .7) * settings.music/100;
+  const activeCue = boss ? 'warden' : (score === 'sunken' ? 'opening' : score);
   for (const [name,bus] of Object.entries(loops)) {
     const target = name === 'ruins' ? (paused ? .1 : .32) * settings.effects/100
-      : (boss === (name === 'tide') ? level : 0);
+      : (name === activeCue ? level : 0);
     bus.gain.setTargetAtTime(target,time,.24);
   }
 }
@@ -86,6 +94,7 @@ export function startAudio() {
   if (!Audio) return;
   playing = true;
   paused = boss = false;
+  score = 'opening';
   if (!context) {
     try { context = new Audio(); } catch { return; }
     master = context.createGain();
@@ -93,7 +102,7 @@ export function startAudio() {
     master.connect(context.destination);
     effects = context.createGain();
     effects.connect(master);
-    for (const name of ['foley','flood','ruins','tide']) load(name);
+    for (const name of ['foley','ruins',...SCORE_CUES]) load(name);
   }
   context.resume().catch(()=>{});
   mix();
@@ -105,11 +114,20 @@ export function stopAudio() {
   context?.suspend().catch(()=>{});
 }
 
-export function scoreMode(inBattle, inGuide) {
-  if (boss === inBattle && paused === inGuide) return;
+export function scoreMode(inBattle, inGuide, region = 'floodline') {
+  if (boss === inBattle && paused === inGuide && score === region) return;
   boss = inBattle;
   paused = inGuide;
+  score = SCORE_CUES.includes(region) || region === 'sunken' ? region : 'floodline';
   mix();
+}
+
+function currentCue() {
+  return boss ? 'warden' : (score === 'sunken' ? 'opening' : score);
+}
+
+if (new URLSearchParams(location.search).has('vantaTest')) {
+  window.__vantaAudio = {currentCue};
 }
 
 function recover() {

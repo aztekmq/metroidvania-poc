@@ -1,4 +1,5 @@
 import path from 'node:path';
+import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {startStaticServer} from './static-server.mjs';
@@ -15,8 +16,20 @@ export async function routePinnedModules(page) {
 }
 
 export async function launchBrowser() {
+  const localBrowserRoot = path.join(ROOT,'.playwright-browsers');
+  const localChromium = fs.existsSync(localBrowserRoot)
+    ? fs.readdirSync(localBrowserRoot).filter(name => /^chromium-\d+$/.test(name)).sort().at(-1)
+    : null;
+  const candidates = [
+    process.env.VANTA_BROWSER_EXECUTABLE,
+    chromium.executablePath(),
+    localChromium && path.join(localBrowserRoot,localChromium,'chrome-linux','chrome'),
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable'
+  ].filter(Boolean);
+  const executablePath = candidates.find(candidate => fs.existsSync(candidate));
   return chromium.launch({
-    executablePath: chromium.executablePath(),
+    executablePath,
     headless: true,
     args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist']
   });

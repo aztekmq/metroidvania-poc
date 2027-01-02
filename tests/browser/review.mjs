@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {routePinnedModules} from '../support/browser-fixtures.mjs';
 import {playCampaign} from '../support/campaign.mjs';
 
-const key = 'echoes-vanta-save-v2';
+const key = 'echoes-vanta-save-v3';
 
 export async function checkpointRecovery({page}) {
   const {final} = await page.evaluate(playCampaign);

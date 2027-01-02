@@ -285,10 +285,17 @@ function instruction(id, p, hero, gap, enemy, seal, waiting, passage, done, safe
     const destination=passage==='Enter chapel' ? 'Briar Chapel' : passage;
     return ['passage',destination,use+' to take this route.'];
   }
-  if (hero.climbing) return hero.y<3.5
-    ? ['left','Climbing Hooks','Keep holding left to climb the gold wall.']
+  if (hero.climbing) return hero.y<3.5 || !hero.gripSecure
+    ? ['left','Climbing Hooks','Keep holding left until the grip locks at the top.']
     : ['jump','Wall kick','Release left and press '+jump+' to leap onto the ledge.'];
-  if (enemy?.visible && enemy.userData.stagger>0) return ['slash','Staggered','Press ' + strike + ' now for a heavy counter.'];
+  if (enemy?.visible && enemy.userData.stagger>0) {
+    const distance = Math.abs(enemy.position.x - hero.x);
+    const facing = Math.sign(enemy.position.x - hero.x) === hero.face || distance < .001;
+    if (distance > 2.9) return ['right','Close the gap','Move within sword range before pressing ' + strike + '.'];
+    if (!facing) return ['right','Face the foe','Turn toward the staggered enemy, then press ' + strike + '.'];
+    if (hero.attack > 0 || hero.attackCooldown > 0) return ['','Recover','Let the blade recover, then press ' + strike + '.'];
+    return ['slash','Staggered','Press ' + strike + ' now for a heavy counter.'];
+  }
   if (sword.chain && enemy?.visible) return ['slash',sword.combo===2 ? 'Finishing cut' : 'Chain a second cut','Press ' + strike + ' as your blade settles.'];
   if (side?.foe && passage && x< -6.2) return ['right',side.title,'Move right to fight for the '+side.item+', or leave through the west arch.'];
   if (side===chambers.kiln) return ['parry',side.title,'Face the charge. Press '+parry+' just before contact, then strike. Jump low waves.'];

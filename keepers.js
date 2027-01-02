@@ -21,8 +21,11 @@ export function keeperStep(foe,hero,dt,time,launch,block,tell) {
     } else {
       // The Harrier covers a jump with a high shot. A reflected low shot
       // pins it long enough to run in and strike.
-      launch(foe,direction,1.26,4.3,false);
-      launch(foe,direction,2.67,4.3,false);
+      // Direction is locked when the telegraph begins. The player may cross
+      // behind the Harrier during the wind-up, but the projectile must still
+      // match the readable attack animation.
+      launch(foe,f.attackDirection,1.26,4.3,false);
+      launch(foe,f.attackDirection,2.67,4.3,false);
       f.state='recovery';
       f.stateTime=enraged ? .88 : 1.23;
       f.pattern++;
@@ -36,7 +39,7 @@ export function keeperStep(foe,hero,dt,time,launch,block,tell) {
     }
     if (close>1.19) foe.position.x+=f.attackDirection*dt*(enraged ? 10.2 : 8.2);
     if (!f.stateTime || close<1.2) {
-      if (enraged) launch(foe,direction,.78,4.8,true);
+      if (enraged) launch(foe,f.attackDirection,.78,4.8,true);
       f.state='recovery';
       f.stateTime=.95;
     }

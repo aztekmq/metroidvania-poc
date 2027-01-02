@@ -92,10 +92,12 @@ export function crossing(id,p,hero,side) {
 // A wall kick carries the player away from the wall even after the thumb
 // releases the arrow. No extra air jump is granted by reattaching.
 export function resetTravel(hero) {
-  Object.assign(hero,{climbing:false,kick:0,galeTime:0,dashFace:1,airSpent:false});
+  Object.assign(hero,{climbing:false,gripTicks:0,gripSecure:false,kick:0,galeTime:0,dashFace:1,airSpent:false});
 }
 export function kickOff(hero) {
   hero.climbing=false;
+  hero.gripTicks=0;
+  hero.gripSecure=false;
   hero.kick=.37;
   hero.face=1;
   hero.vx=5.4;
@@ -137,6 +139,13 @@ export function travel(hero,axis,dt,rail) {
     hero.x=SHAFT_X;
     hero.vx=hero.vy=0;
     hero.y=Math.min(CLIMB_TOP,hero.y+dt*3.1);
+    // Require three fixed simulation ticks at the top before showing the
+    // release cue. This makes the instruction agree with the locked pose at
+    // 30/60/120 rendered FPS instead of appearing during the final approach.
+    hero.gripTicks = hero.y >= CLIMB_TOP - .001 ? (hero.gripTicks || 0) + 1 : 0;
+    hero.gripSecure = hero.gripTicks >= 3;
     return 'climb';
   }
+  hero.gripTicks=0;
+  hero.gripSecure=false;
 }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2027-01-02T13:16:00.183Z",
+  "updatedAt": "2027-01-02T14:43:18.996Z",
   "issues": [
     {
       "id": "browser.expansion.patrols-and-lunges-stay-on-solid-ground",
@@ -8,7 +8,7 @@
       "rule": "Anchor patrols and lunges on the same bank.",
       "subsystem": "combat",
       "scenario": "patrols and lunges stay on solid ground",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-02T13:16:00.183Z",
       "firstRunId": "player-evaluation-042786f",
       "occurrenceCount": 1,
@@ -33,7 +33,9 @@
         "timestamp": "2027-01-02T13:16:00.183Z",
         "tracePath": null,
         "replayCommand": "VANTA_CASE=browser.expansion.patrols-and-lunges-stay-on-solid-ground npm run test:browser"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     },
     {
       "id": "browser.expansion.storage-capacity-failures-freeze-play-and-retry-without-losing-progress",
@@ -41,7 +43,7 @@
       "rule": "Freeze the game and offer a retry without losing either copy.",
       "subsystem": "save",
       "scenario": "storage capacity failures freeze play and retry without losing progress",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-02T13:16:00.183Z",
       "firstRunId": "player-evaluation-042786f",
       "occurrenceCount": 1,
@@ -66,7 +68,9 @@
         "timestamp": "2027-01-02T13:16:00.183Z",
         "tracePath": null,
         "replayCommand": "VANTA_CASE=browser.expansion.storage-capacity-failures-freeze-play-and-retry-without-losing-progress npm run test:browser"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     },
     {
       "id": "browser.expansion.two-ordinary-jumps-reach-the-silent-bell-without-its-clapper",
@@ -74,7 +78,7 @@
       "rule": "Keep both ordinary jumps possible and explain that the bell needs the clapper.",
       "subsystem": "tutorial",
       "scenario": "two ordinary jumps reach the silent bell without its clapper",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-02T13:16:00.183Z",
       "firstRunId": "player-evaluation-042786f",
       "occurrenceCount": 1,
@@ -99,7 +103,9 @@
         "timestamp": "2027-01-02T13:16:00.183Z",
         "tracePath": null,
         "replayCommand": "VANTA_CASE=browser.expansion.two-ordinary-jumps-reach-the-silent-bell-without-its-clapper npm run test:browser"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     },
     {
       "id": "browser.review.full-tutorial-window-for-echo-step",
@@ -107,7 +113,7 @@
       "rule": "Require a landing under the bell on the 1.78 unit balcony",
       "subsystem": "tutorial",
       "scenario": "Every second jump timing during Echo Step practice",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-02T12:55:26.129Z",
       "firstRunId": "player-evaluation-34fddaf",
       "occurrenceCount": 1,
@@ -132,7 +138,9 @@
         "timestamp": "2027-01-02T12:55:26.129Z",
         "tracePath": null,
         "replayCommand": "VANTA_CASE=browser.review.full-tutorial-window-for-echo-step npm run test:browser"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     },
     {
       "id": "browser.review.full-tutorial-window-for-first-jump",
@@ -140,7 +148,7 @@
       "rule": "Only advertise safe timings and only celebrate an unharmed landing",
       "subsystem": "tutorial",
       "scenario": "Every grounded takeoff while running east from Floodline Wake",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-02T12:55:26.129Z",
       "firstRunId": "player-evaluation-34fddaf",
       "occurrenceCount": 1,
@@ -165,7 +173,9 @@
         "timestamp": "2027-01-02T12:55:26.129Z",
         "tracePath": null,
         "replayCommand": "VANTA_CASE=browser.review.full-tutorial-window-for-first-jump npm run test:browser"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     },
     {
       "id": "browser.saves.unrecoverable-bytes-remain-unchanged-and-surface-recovery-state",
@@ -173,7 +183,7 @@
       "rule": "Keep the player on the title screen until recovery or explicit restart",
       "subsystem": "save",
       "scenario": "Continue with no valid copy",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-02T12:55:26.129Z",
       "firstRunId": "player-evaluation-34fddaf",
       "occurrenceCount": 1,
@@ -198,7 +208,9 @@
         "timestamp": "2027-01-02T12:55:26.129Z",
         "tracePath": null,
         "replayCommand": "VANTA_CASE=browser.saves.unrecoverable-bytes-remain-unchanged-and-surface-recovery-state npm run test:browser"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     },
     {
       "id": "browser.telegraphs.warden-attack-warning-precedes-counter-cue-and-expiry",
@@ -206,7 +218,7 @@
       "rule": "focused reproduction for browser.telegraphs.warden-attack-warning-precedes-counter-cue-and-expiry",
       "subsystem": "replay",
       "scenario": "focused reproduction for browser.telegraphs.warden-attack-warning-precedes-counter-cue-and-expiry",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-01T19:33:27.618Z",
       "firstRunId": "full-20270101192823624-473198",
       "occurrenceCount": 2,
@@ -227,7 +239,9 @@
         "timestamp": "2027-01-01T19:33:27.618Z",
         "tracePath": null,
         "replayCommand": "VANTA_CASE=telegraphs npm run test:browser"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     },
     {
       "id": "campaign.traversal.ordinary-input-stalls",
@@ -238,35 +252,990 @@
       "status": "open",
       "firstSeen": "2027-01-01T19:11:49.008Z",
       "firstRunId": "full-20270101190641710-431215",
-      "occurrenceCount": 6,
+      "occurrenceCount": 7,
       "linkedTests": [
         "campaign.traversal.ordinary-input-stalls",
-        "replay.campaign.traversal.ordinary-input-stalls"
+        "replay.campaign.traversal.ordinary-input-stalls",
+        "regression.campaign.traversal.ordinary-input-stalls"
       ],
-      "lastSeen": "2027-01-01T19:40:16.836Z",
-      "lastRunId": "full-20270101193521758-486242",
+      "lastSeen": "2027-01-02T14:38:05.656Z",
+      "lastRunId": "full-20270102143424442-2444247",
       "environment": {
         "node": "v22.23.5",
         "platform": "linux",
         "arch": "x64"
       },
       "lastObserved": {
-        "roomIndex": 0,
+        "roomIndex": 9,
         "roomEntrySide": "left",
-        "controllerX": 4.749174771333733,
+        "controllerX": 1.9461703912801238,
         "controllerVisualDrift": 0,
         "weaponHandSeparation": 0,
         "backend": "C++ WASM",
-        "deaths": 96,
-        "attacks": 25
+        "deaths": 3,
+        "attacks": 69
       },
       "expected": "ordinary player inputs reach the first meaningful campaign milestone",
-      "actual": "Replay failed: campaign completion assertion failed at room 5\n\nfalse !== true",
+      "actual": "campaign-complete assertion failed in room 9",
       "evidence": {
-        "runId": "full-20270101193521758-486242",
-        "timestamp": "2027-01-01T19:40:16.836Z",
-        "tracePath": "test-results/runs/full-20270101193521758-486242/traces/campaign-traversal-ordinary-input-stalls.json",
-        "replayCommand": "npm run test:replay -- test-results/runs/full-20270101193521758-486242/traces/campaign-traversal-ordinary-input-stalls.json"
+        "runId": "full-20270102143424442-2444247",
+        "timestamp": "2027-01-02T14:38:05.656Z",
+        "seed": "60826a45-03e9-4950-9c28-fbd4e6924033",
+        "tick": 16633,
+        "tracePath": "test-results/runs/full-20270102143424442-2444247/traces/replay-campaign-traversal-ordinary-input-stalls.json",
+        "replayCommand": "npm run test:replay -- test-results/runs/full-20270102143424442-2444247/traces/replay-campaign-traversal-ordinary-input-stalls.json"
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z",
+      "regression": {
+        "caseId": "regression.campaign.traversal.ordinary-input-stalls",
+        "trace": {
+          "version": 2,
+          "seed": "ordinary-input-campaign",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "environment": {
+            "backend": "C++ WASM",
+            "fixedStepHz": 120,
+            "blockPilgrim": false
+          },
+          "ticks": 16633,
+          "events": [
+            {
+              "tick": 0,
+              "kind": "down",
+              "key": "d"
+            },
+            {
+              "tick": 134,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 573,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 757,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 772,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 773,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 774,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 775,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 776,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 777,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 778,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 779,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 780,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 781,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 782,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 783,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 784,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 785,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 786,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 852,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 918,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 984,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 1050,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 1101,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 1137,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 1167,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 1233,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 1451,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 1751,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 1817,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 1883,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 1949,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 2015,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 2066,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 2073,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 2132,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 2198,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 2455,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 2541,
+              "kind": "up",
+              "key": "d"
+            },
+            {
+              "tick": 2541,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 2607,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 2627,
+              "kind": "down",
+              "key": "d"
+            },
+            {
+              "tick": 2796,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 2862,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 2928,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 2994,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3044,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 3060,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3126,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3192,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3258,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3481,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 3607,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 3734,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 3743,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3744,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3745,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3746,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3747,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3748,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3749,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3750,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3751,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3752,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3753,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3754,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3755,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3756,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3757,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3758,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3759,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3760,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3761,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3762,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3763,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3819,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 3829,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3895,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 3961,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 4012,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 4063,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 4129,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 4195,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 4508,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 4714,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 4773,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 4780,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 4846,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 4912,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 4978,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 5029,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 5047,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 5095,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 5161,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 5382,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 5468,
+              "kind": "up",
+              "key": "d"
+            },
+            {
+              "tick": 5468,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 5534,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 5554,
+              "kind": "down",
+              "key": "d"
+            },
+            {
+              "tick": 6028,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 6402,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 6508,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 6963,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 7251,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 7377,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 7379,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 7921,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 8329,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 8415,
+              "kind": "up",
+              "key": "d"
+            },
+            {
+              "tick": 8423,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 8474,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 8494,
+              "kind": "down",
+              "key": "d"
+            },
+            {
+              "tick": 8495,
+              "kind": "up",
+              "key": "d"
+            },
+            {
+              "tick": 8495,
+              "kind": "press",
+              "key": "Enter"
+            },
+            {
+              "tick": 8495,
+              "kind": "down",
+              "key": "a"
+            },
+            {
+              "tick": 8550,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 8905,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 9382,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 9469,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 9569,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 9857,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 10334,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 10418,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 10792,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 11406,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 11656,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 11722,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 11758,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 11773,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 11839,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 11905,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 11971,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 11992,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 12037,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 12103,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 12259,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 12670,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 12714,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 12798,
+              "kind": "up",
+              "key": "a"
+            },
+            {
+              "tick": 12798,
+              "kind": "down",
+              "key": "d"
+            },
+            {
+              "tick": 12798,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 12864,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 12899,
+              "kind": "press",
+              "key": "e"
+            },
+            {
+              "tick": 13107,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 13193,
+              "kind": "up",
+              "key": "d"
+            },
+            {
+              "tick": 13193,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 13259,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 13279,
+              "kind": "down",
+              "key": "d"
+            },
+            {
+              "tick": 13613,
+              "kind": "up",
+              "key": "d"
+            },
+            {
+              "tick": 13677,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 13711,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 13878,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 13930,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 14045,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 14082,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 14212,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 14232,
+              "kind": "down",
+              "key": "d"
+            },
+            {
+              "tick": 14237,
+              "kind": "up",
+              "key": "d"
+            },
+            {
+              "tick": 14258,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 14379,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 14412,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 14527,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 14547,
+              "kind": "down",
+              "key": "d"
+            },
+            {
+              "tick": 14551,
+              "kind": "up",
+              "key": "d"
+            },
+            {
+              "tick": 14572,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 14675,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 14708,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 14823,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 14843,
+              "kind": "down",
+              "key": "d"
+            },
+            {
+              "tick": 14848,
+              "kind": "up",
+              "key": "d"
+            },
+            {
+              "tick": 14867,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 14971,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 15017,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 15100,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 15120,
+              "kind": "down",
+              "key": "d"
+            },
+            {
+              "tick": 15124,
+              "kind": "up",
+              "key": "d"
+            },
+            {
+              "tick": 15229,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 15311,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 15358,
+              "kind": "press",
+              "key": "j"
+            },
+            {
+              "tick": 15378,
+              "kind": "down",
+              "key": "d"
+            },
+            {
+              "tick": 15438,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 15829,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 16392,
+              "kind": "press",
+              "key": "l"
+            },
+            {
+              "tick": 16450,
+              "kind": "press",
+              "key": " "
+            },
+            {
+              "tick": 16633,
+              "kind": "up",
+              "key": "d"
+            }
+          ],
+          "assertion": {
+            "kind": "campaign-complete",
+            "expected": true
+          }
+        },
+        "rule": "campaign-complete",
+        "confirmed": false
       }
     },
     {
@@ -275,7 +1244,7 @@
       "rule": "Reinitialize the renderer and resume gameplay on retry",
       "subsystem": "renderer",
       "scenario": "Begin with WebGL unavailable and retry after recovery",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-02T12:55:26.129Z",
       "firstRunId": "player-evaluation-34fddaf",
       "occurrenceCount": 1,
@@ -300,7 +1269,9 @@
         "timestamp": "2027-01-02T12:55:26.129Z",
         "tracePath": null,
         "replayCommand": "VANTA_CASE=renderer.retry.after-init-failure npm run test:browser"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     },
     {
       "id": "save.progression.backup-recovery",
@@ -308,7 +1279,7 @@
       "rule": "Restore the intact backup and retain permanent progress on autosave",
       "subsystem": "save",
       "scenario": "Continue and fall after damaging only progression in a completed campaign",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-02T12:55:26.129Z",
       "firstRunId": "player-evaluation-34fddaf",
       "occurrenceCount": 1,
@@ -333,7 +1304,9 @@
         "timestamp": "2027-01-02T12:55:26.129Z",
         "tracePath": null,
         "replayCommand": "VANTA_CASE=save.progression.backup-recovery npm run test:browser"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     },
     {
       "id": "save.same-campaign.stale-tab-overwrite",
@@ -341,7 +1314,7 @@
       "rule": "newer same-campaign checkpoints are not overwritten by stale tabs",
       "subsystem": "save",
       "scenario": "two tabs write different room checkpoints",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-01T19:11:49.008Z",
       "firstRunId": "full-20270101190641710-431215",
       "occurrenceCount": 6,
@@ -364,7 +1337,9 @@
         "timestamp": "2027-01-01T19:40:16.836Z",
         "tracePath": null,
         "replayCommand": "VANTA_CASE=stale-tab npm run test:browser"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     },
     {
       "id": "unit.unit.every-distinct-reproduction-must-pass-before-verification",
@@ -372,7 +1347,7 @@
       "rule": "Replay and verify every distinct sequence",
       "subsystem": "regression",
       "scenario": "Two input sequences produce the same symptom",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-02T12:55:26.129Z",
       "firstRunId": "player-evaluation-34fddaf",
       "occurrenceCount": 1,
@@ -397,7 +1372,9 @@
         "timestamp": "2027-01-02T12:55:26.129Z",
         "tracePath": null,
         "replayCommand": "npm test"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     },
     {
       "id": "unit.unit.successful-conditional-retries-do-not-become-required-cases",
@@ -405,7 +1382,7 @@
       "rule": "Retain required regressions and allow conditional passes to expire",
       "subsystem": "regression",
       "scenario": "A passing retry after a failed browser check",
-      "status": "open",
+      "status": "verified",
       "firstSeen": "2027-01-02T12:55:26.129Z",
       "firstRunId": "player-evaluation-34fddaf",
       "occurrenceCount": 1,
@@ -430,7 +1407,9 @@
         "timestamp": "2027-01-02T12:55:26.129Z",
         "tracePath": null,
         "replayCommand": "npm test"
-      }
+      },
+      "verifiedRunId": "full-20270102140827589-2393501",
+      "verifiedAt": "2027-01-02T14:11:56.806Z"
     }
   ]
 }

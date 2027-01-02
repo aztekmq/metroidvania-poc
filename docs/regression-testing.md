@@ -24,7 +24,7 @@ production services are touched.
 | `npm test` | Fast shipped-WASM and JavaScript-fallback contract checks |
 | `npm run test:watch` | Watch only the fast unit checks; never writes the full baseline |
 | `npm run test:browser` | Browser entry, manifest, combat, fallback, traversal, save, telegraph, responsive and ordinary-input checks |
-| `npm run test:perf` | Legacy canvas, health DOM, frame-time percentile and room-transition resource checks |
+| `npm run test:perf` | Legacy canvas, health DOM, enforced frame-time budget and room-transition resource checks |
 | `VANTA_SEED=seed-02 npm run test:discover` | Bounded seeded discovery and outstanding-trace replay |
 | `VANTA_CASE=review npm run test:browser` | Sweep both tutorial timing windows on WASM and JavaScript, corrupt completed saves, and retry WebGL startup |
 | `VANTA_CASE=swordplay npm run test:browser` | Check parries in both directions, reflected bolts, combos, the hidden encounter and equipment after Continue |
@@ -116,6 +116,10 @@ malformed reports remain visible as triage cases rather than being discarded.
 | Wall kicks, Gale Dash, Echo arches and the drained basin | browser / routes and unit / routes |
 | About the Developer, decoded avatar and profile link | browser / guide |
 | Warden telegraph overwrite | browser / telegraphs |
+| Harrier firing after the player crosses behind it | unit / keepers and browser / routes |
+| Counter prompt shown outside sword range or during recovery | browser / telegraphs and guide |
+| Wall-kick cue shown before the top grip is secure | browser / routes |
+| v2/v1 save migration erasing route abilities | unit / review and browser / saves |
 | Narrow viewport HUD mounting | browser / responsive |
 | Health DOM churn | performance / rendering |
 | GPU resource growth across room batches | performance / resources |
@@ -155,6 +159,13 @@ the Warden, victory in room 23 and no deaths. The replay uses only the
 recorded keys. The driver never runs during replay.
 
 A standalone movement trace can be saved and passed to `npm run test:replay -- file.json`.
+
+Current save writes use `echoes-vanta-save-v3` and its backup. Valid v2 and v1
+records are migrated in memory and rewritten into v3 on Continue; the old v2
+bytes remain available as a recovery reference and cannot overwrite a valid v3
+campaign. The performance group fails if the observed frame-time p95 exceeds
+500 ms or any frame exceeds 1,000 ms on the regression host. These are hard
+regression ceilings, not a claim that the game targets those frame times.
 
 ```json
 {

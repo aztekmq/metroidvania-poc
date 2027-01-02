@@ -54,7 +54,7 @@ test('checkpoint progression agrees with visits, rewards, gates and victory', ()
   const designs = rooms.map(({id})=>({breakable:id===2}));
   const bits = (...ids) => rooms.map(({id})=>ids.includes(id));
   const won = {
-    version:2, campaignId:'test', timestamp:100, revision:8, roomIndex:23, depthComplete:true,
+    version:3, campaignId:'test', timestamp:100, revision:8, roomIndex:23, depthComplete:true,
     roomSealBroken:bits(5,11,17,20), hero:{x:8.2,y:0,hp:4,maxHp:6},
     progress:{shards:2,collectedShards:bits(2,10),visited:rooms.map(()=>true),brokenWalls:bits(2),optionalRewards:bits(2),
       echoStep:true,bellFound:true,bellRung:true,liftOpen:true,memory:true,bossDefeated:true}
@@ -85,4 +85,29 @@ test('checkpoint progression agrees with visits, rewards, gates and victory', ()
   assert.equal(chooseCheckpoint(rollback,won),won);
   rollback.progress.collectedShards = bits(19);
   assert.equal(chooseCheckpoint(rollback,won),null);
+});
+
+test('v2 and v1 checkpoints migrate to v3 without losing route progress', () => {
+  const rooms = Array.from({length:24},(_,id)=>({id,sealed:[5,11,17,20].includes(id)}));
+  const designs = rooms.map(({id})=>({breakable:id===2}));
+  const bits = (...ids) => rooms.map(({id})=>ids.includes(id));
+  const v2 = {
+    version:2, campaignId:'old-campaign', timestamp:100, revision:4, roomIndex:10, depthComplete:false,
+    roomSealBroken:bits(5), hero:{x:1,y:0,hp:4,maxHp:4},
+    progress:{shards:1,collectedShards:bits(2),visited:rooms.map(({id})=>id<=10),brokenWalls:bits(),optionalRewards:bits(),
+      echoStep:false,bellFound:false,bellRung:false,liftOpen:false,memory:false,bossDefeated:false}
+  };
+  const migrated = parseCheckpoint(JSON.stringify(v2),rooms,designs);
+  assert.equal(migrated.version,3);
+  assert.equal(migrated.campaignId,'old-campaign');
+  assert.equal(migrated.progress.shards,1);
+  assert.equal(migrated.progress.hooks,false);
+  assert.equal(migrated.progress.thornMantle,false);
+  const legacy = {...v2};
+  delete legacy.version;
+  delete legacy.campaignId;
+  delete legacy.revision;
+  const legacyMigrated = parseCheckpoint(JSON.stringify(legacy),rooms,designs,true);
+  assert.equal(legacyMigrated.version,3);
+  assert.match(legacyMigrated.campaignId,/^legacy-/);
 });

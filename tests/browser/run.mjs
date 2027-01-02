@@ -263,25 +263,48 @@ if (browser.error) {
   }));
 
   await run('saves', 'valid backup recovers a malformed primary', async () => withCampaign(async ({page}) => {
-    const original = await page.evaluate(() => localStorage.getItem('echoes-vanta-save-v2'));
+    const original = await page.evaluate(() => localStorage.getItem('echoes-vanta-save-v3'));
     const record = JSON.parse(original);
     record.revision += 1;
-    await page.evaluate(({backup}) => { localStorage.setItem('echoes-vanta-save-v2', '{broken'); localStorage.setItem('echoes-vanta-save-v2.backup', backup); }, {backup: JSON.stringify(record)});
+    await page.evaluate(({backup}) => { localStorage.setItem('echoes-vanta-save-v3', '{broken'); localStorage.setItem('echoes-vanta-save-v3.backup', backup); }, {backup: JSON.stringify(record)});
     await page.reload();
     await page.getByRole('button', {name: /Continue descent/i}).click();
     await page.waitForFunction(() => /CONTINUE DESCENT|VANTA REMEMBERS YOU/.test(document.querySelector('#depth-status')?.textContent || ''), null, {timeout: 10000});
     await page.waitForFunction(() => /CONTINUE DESCENT|VANTA REMEMBERS YOU/.test(document.querySelector('#depth-status')?.textContent || ''), null, {timeout: 5000});
-    const recovered = await page.evaluate(() => JSON.parse(localStorage.getItem('echoes-vanta-save-v2')));
+    const recovered = await page.evaluate(() => JSON.parse(localStorage.getItem('echoes-vanta-save-v3')));
     assert.equal(recovered.campaignId, record.campaignId);
-    assert.equal(recovered.version, 2);
+    assert.equal(recovered.version, 3);
     return {campaignId: recovered.campaignId, revision: recovered.revision};
+  }));
+
+  await run('saves', 'v2 checkpoint migrates once into the v3 namespace', async () => withCampaign(async ({page}) => {
+    const current = await page.evaluate(() => JSON.parse(window.__vantaTest.saveBytes().primary));
+    const old = structuredClone(current);
+    old.version = 2;
+    for (const key of ['hooks','gale','drained','chapelVisited','kilnVisited','aerieVisited','spanVisited','thornMantle']) delete old.progress[key];
+    await page.evaluate(old => {
+      localStorage.removeItem('echoes-vanta-save-v3');
+      localStorage.removeItem('echoes-vanta-save-v3.backup');
+      localStorage.setItem('echoes-vanta-save-v2',JSON.stringify(old));
+      localStorage.removeItem('echoes-vanta-save-v2.backup');
+    }, old);
+    await page.reload();
+    await page.getByRole('button', {name: /Continue descent/i}).click();
+    await page.waitForFunction(() => Boolean(window.__vantaTest?.state()));
+    const migrated = await page.evaluate(() => window.__vantaTest.saveBytes());
+    const record = JSON.parse(migrated.primary);
+    assert.equal(record.version,3);
+    assert.equal(record.campaignId,old.campaignId);
+    assert.equal(record.progress.hooks,false);
+    assert.equal(migrated.previous,JSON.stringify(old));
+    return {from:old.version,to:record.version,campaignId:record.campaignId};
   }));
 
   await run('saves', 'unrecoverable bytes remain unchanged and surface recovery state', async () => withCampaign(async ({page}) => {
     const healthy = await page.evaluate(() => {
       const good = window.__vantaTest.saveBytes().primary;
-      localStorage.setItem('echoes-vanta-save-v2', '{broken');
-      localStorage.setItem('echoes-vanta-save-v2.backup', '{}');
+    localStorage.setItem('echoes-vanta-save-v3', '{broken');
+      localStorage.setItem('echoes-vanta-save-v3.backup', '{}');
       return good;
     });
     await page.reload();
@@ -298,8 +321,8 @@ if (browser.error) {
     await page.locator('#continue-button').click();
     await page.locator('#launch-error[open]').waitFor();
     const bytes = await page.evaluate(() => window.__vantaTest.saveBytes());
-    assert.deepEqual(bytes, {primary: '{broken', backup: '{}', legacy: null});
-    await page.evaluate(raw=>localStorage.setItem('echoes-vanta-save-v2.backup',raw),healthy);
+    assert.deepEqual(bytes, {primary: '{broken', backup: '{}', legacy: null, previous: null, previousBackup: null});
+    await page.evaluate(raw=>localStorage.setItem('echoes-vanta-save-v3.backup',raw),healthy);
     await page.locator('#launch-retry').click();
     await page.waitForFunction(()=>!document.querySelector('#depth-prototype').classList.contains('loading'));
     assert.equal(await page.evaluate(()=>window.__vantaTest.saveBytes().primary), healthy);

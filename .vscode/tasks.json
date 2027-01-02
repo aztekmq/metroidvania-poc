@@ -1,0 +1,40 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Echoes: fast tests",
+      "type": "shell",
+      "command": "npm test",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Echoes: browser regression",
+      "type": "shell",
+      "command": "npm run test:browser",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Echoes: performance regression",
+      "type": "shell",
+      "command": "npm run test:perf",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Echoes: seeded discovery",
+      "type": "shell",
+      "command": "npm run test:discover",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Echoes: all regression tests",
+      "type": "shell",
+      "command": "npm run test:all",
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

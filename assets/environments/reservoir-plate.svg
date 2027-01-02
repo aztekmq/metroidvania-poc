@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 1152">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#02130f"/><stop offset=".55" stop-color="#082d26"/><stop offset="1" stop-color="#061513"/></linearGradient>
+    <radialGradient id="lamp"><stop stop-color="#c4ffe7" stop-opacity=".45"/><stop offset=".4" stop-color="#3cc59a" stop-opacity=".16"/><stop offset="1" stop-color="#061513" stop-opacity="0"/></radialGradient>
+    <pattern id="plates" width="170" height="120" patternUnits="userSpaceOnUse"><path d="M0 2h170M0 118h170M4 2v116M86 2v116" stroke="#71efbc" stroke-opacity=".12" stroke-width="5"/></pattern>
+  </defs>
+  <rect width="2048" height="1152" fill="url(#sky)"/>
+  <ellipse cx="1020" cy="300" rx="480" ry="390" fill="url(#lamp)"/>
+  <g fill="#071b18" stroke="#2f9277" stroke-opacity=".6" stroke-width="10">
+    <path d="M20 780V160h210v220h170V80h210v300h210v400Z"/><path d="M1220 780V90h230v290h180V160h230v620Z"/>
+  </g>
+  <g fill="none" stroke="#63e7ae" stroke-opacity=".46" stroke-width="18">
+    <path d="M170 0v650q0 170 170 170t170-170V0"/><path d="M610 0v500q0 210 210 210t210-210V0"/><path d="M1440 0v580q0 150 150 150t150-150V0"/>
+  </g>
+  <g fill="none" stroke="#bbffe1" stroke-opacity=".24" stroke-width="12"><circle cx="1010" cy="420" r="220"/><circle cx="1010" cy="420" r="150"/><path d="M1010 200v440M790 420h440"/></g>
+  <g fill="#a7ffda" opacity=".45"><circle cx="260" cy="330" r="6"/><circle cx="760" cy="200" r="4"/><circle cx="1320" cy="410" r="6"/><circle cx="1850" cy="270" r="5"/></g>
+  <path d="M0 780h2048v372H0Z" fill="#03100e"/>
+  <path d="M0 840h2048v312H0Z" fill="url(#plates)" opacity=".9"/>
+  <g stroke="#5fe8b0" stroke-opacity=".36" stroke-width="10"><path d="M0 930h2048M0 1040h2048"/><path d="M120 840l130 312M430 840l-80 312M760 840l120 312M1090 840l-100 312M1420 840l120 312M1790 840l-90 312"/></g>
+  <path d="M0 1060q240-50 480 0t520 0 520 0 528 0v92H0Z" fill="#50e5a6" opacity=".12"/>
+  <g fill="#0a211c" stroke="#83f3c4" stroke-opacity=".3" stroke-width="8"><path d="M90 800h50v-290h80v290h50V800h-180Z"/><path d="M1730 800h50V460h80v340h50v0h-180Z"/></g>
+</svg>

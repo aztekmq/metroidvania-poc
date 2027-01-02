@@ -18,7 +18,7 @@ export function observeSound() {
 
 export async function checkGuide({page, diagnostics}) {
   const step = count => page.evaluate(count => window.__vantaTest.step(count),count);
-  const readSave = () => page.evaluate(()=>localStorage.getItem('echoes-vanta-save-v2'));
+  const readSave = () => page.evaluate(()=>localStorage.getItem('echoes-vanta-save-v3'));
   const save = await readSave();
   const initial = (await step(120)).tick;
   assert.equal(initial,0);
@@ -29,7 +29,8 @@ export async function checkGuide({page, diagnostics}) {
   assert.match(await page.locator('#vision-title').textContent(),/Pilgrim/);
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('#vision').isVisible(),false);
-  await page.waitForFunction(()=>window.startedSounds.filter(s=>s.loop).length===3);
+  await page.waitForFunction(()=>window.startedSounds.filter(s=>s.loop).length===6);
+  assert.equal(await page.evaluate(()=>window.__vantaAudio.currentCue()),'floodline');
   await page.keyboard.press('F1');
   assert.ok(await page.locator('#about-panel').isVisible());
   assert.match(await page.locator('#developer').innerText(),/Rob Lee[\s\S]+Middleware\/Software Engineer[\s\S]+never been a gamer[\s\S]+never even played[\s\S]+prove a point/i);
@@ -77,8 +78,14 @@ export async function checkGuide({page, diagnostics}) {
   await page.locator('#continue-button').click();
   await page.waitForFunction(()=>document.querySelector('#depth-status').textContent.includes('CONTINUE DESCENT'));
   assert.ok(!await page.locator('#vision').isVisible());
+  await page.evaluate(()=>window.__vantaEnterRoom(6));
+  await page.waitForFunction(()=>window.__vantaAudio.currentCue()==='choir');
+  await page.evaluate(()=>window.__vantaEnterRoom(12));
+  await page.waitForFunction(()=>window.__vantaAudio.currentCue()==='reservoir');
+  await page.evaluate(()=>window.__vantaEnterRoom(21));
+  await page.waitForFunction(()=>window.__vantaAudio.currentCue()==='warden');
   assert.deepEqual(diagnostics.pageErrors,[]);
-  return {rooms:24, loops:sounds.filter(s=>s.loop).length, deaths:landed.deaths};
+  return {rooms:24, loops:sounds.filter(s=>s.loop).length, cues:['opening','floodline','choir','reservoir','warden'], deaths:landed.deaths};
 }
 
 export async function checkTouchGuide({page, diagnostics}) {

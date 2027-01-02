@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-const key='echoes-vanta-save-v2';
+const key='echoes-vanta-save-v3';
 
 export async function fullStorage({page,diagnostics}) {
   const bytes = ()=>page.evaluate(()=>window.__vantaTest.saveBytes());

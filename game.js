@@ -31,7 +31,11 @@ function storedValue(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
 const developerDepth = new URLSearchParams(location.search).has('depthLab') || storedValue('vanta.devDepthLab') === '1';
-const hasCampaignSave = () => ['echoes-vanta-save-v2', 'echoes-vanta-save-v2.backup', 'echoes-vanta-save-v1'].some(key => storedValue(key) !== null);
+const hasCampaignSave = () => [
+  'echoes-vanta-save-v3', 'echoes-vanta-save-v3.backup',
+  'echoes-vanta-save-v2', 'echoes-vanta-save-v2.backup',
+  'echoes-vanta-save-v1'
+].some(key => storedValue(key) !== null);
 depthButton?.classList.toggle('hidden', !developerDepth);
 depthClose?.classList.toggle('hidden', !developerDepth);
 continueButton?.classList.toggle('hidden', !hasCampaignSave());
