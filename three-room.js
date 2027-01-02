@@ -1,3 +1,6 @@
+import {lightGrove} from './landmarks.js';
+import {createMantle} from './mantle.js';
+import {swordplay, advanceSword, raiseGuard, parry, swing, strikeDamage} from './combat.js';
 import {DT as FIXED_DT, LEAP, RUN, GRAVITY, HAZARD_HEIGHT, EAST_LEDGE, BALCONY, landedOn, underBell, runningJump} from './traversal.js';
 import {chooseCheckpoint, parseCheckpoint, preservesProgress, validCheckpoint, SAVE_VERSION, SHARD_ROOMS} from './checkpoint.js';
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
@@ -51,6 +54,11 @@ let enemy;
 const enemies = [];
 const projectiles = [];
 let roomIndex = 0;
+let inChapel = false;
+const chapel = {id:4, theme:'choir', name:'BRIAR CHAPEL', region:'MOSS GALLERY', layout:'chapel'};
+const sword = swordplay();
+let guardArc, mantle;
+let chapelDoor;
 let roomDecor;
 let roomPlatforms = [];
 let roomHazards = [];
@@ -170,7 +178,7 @@ const ROOM_GAPS = [
 ];
 const roomSealBroken = Array.from({length: CAMPAIGN_ROOMS.length}, () => false);
 let depthComplete = false;
-const labProgress = {visited: Array.from({length: CAMPAIGN_ROOMS.length}, (_, index) => index === 0), shards: 0, collectedShards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), brokenWalls: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), optionalRewards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, bossDefeated: false};
+const labProgress = {visited: Array.from({length: CAMPAIGN_ROOMS.length}, (_, index) => index === 0), shards: 0, collectedShards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), brokenWalls: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), optionalRewards: Array.from({length: CAMPAIGN_ROOMS.length}, () => false), echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, thornMantle:false, bossDefeated: false};
 let simCore;
 const keys = new Set();
 let touchPad;
@@ -182,6 +190,8 @@ function releaseInputs() {
 // Use the same availability check for the prompt and the actual transition.
 function availablePassage() {
   if (!heroState.grounded) return '';
+  if (inChapel) return heroState.x < -6.2 ? 'leave' : '';
+  if (roomIndex === 4 && labProgress.brokenWalls[4] && heroState.x < -6.2) return 'chapel';
   if (roomIndex === 8 && labProgress.liftOpen && Math.abs(heroState.x - 7.25) < 1.35) return 'e';
   if (Math.abs(heroState.x) <= 6.2) return '';
   const room = currentRoom();
@@ -189,7 +199,7 @@ function availablePassage() {
 }
 
 function updateTouchControls() {
-  touchPad?.show(!saveLocked && !depthMapOpen && !victoryOverlayOpen && !inVision(), availablePassage());
+  touchPad?.show(!saveLocked && !depthMapOpen && !victoryOverlayOpen && !inVision(), availablePassage(),sword.cooldown>0 && !sword.guard);
 }
 
 const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'};
@@ -212,7 +222,7 @@ const palette = {
   steel: 0x496b77
 };
 
-function currentRoom() { return CAMPAIGN_ROOMS[roomIndex] || CAMPAIGN_ROOMS[0]; }
+function currentRoom() { return inChapel ? chapel : CAMPAIGN_ROOMS[roomIndex] || CAMPAIGN_ROOMS[0]; }
 function gapAt(x) { return roomGaps.find(gap => x >= gap.left && x <= gap.right); }
 
 function createCampaignId() {
@@ -268,8 +278,9 @@ function saveCampaign() {
       revision: nextRevision,
       roomIndex,
       hero: {
-        x: heroState.x,
-        y: heroState.y,
+        // Continue just outside the optional fight, on safe ground.
+        x: inChapel ? -6.9 : heroState.x,
+        y: inChapel ? 0 : heroState.y,
         hp: heroState.hp,
         maxHp: Math.max(heroState.maxHp, 3 + mergedShards + mergedOptionalRewards.filter(Boolean).length, Number(previous?.hero?.maxHp) || 3)
       },
@@ -286,6 +297,7 @@ function saveCampaign() {
         bellRung: mergeFlags(labProgress.bellRung, previousProgress.bellRung),
         liftOpen: mergeFlags(labProgress.liftOpen, previousProgress.liftOpen),
         memory: mergeFlags(labProgress.memory, previousProgress.memory),
+        thornMantle: mergeFlags(labProgress.thornMantle,previousProgress.thornMantle),
         bossDefeated: mergeFlags(labProgress.bossDefeated, previousProgress.bossDefeated)
       },
       depthComplete: mergeFlags(depthComplete, previous?.depthComplete),
@@ -335,6 +347,11 @@ function loadCampaign() {
   try {
     const saved = readCampaignSave();
     if (!saved || !Array.isArray(saved.roomSealBroken) || !saved.progress) return false;
+    inChapel = false;
+    Object.assign(sword,swordplay());
+    Object.assign(heroState,{attack:0,attackCooldown:0,hitCooldown:0,dash:0,dashCooldown:0,dashInvuln:0,jumpsUsed:0});
+    hurtTimer = attackElapsed = landingPulse = recoveryTimer = 0;
+    attackTrail.visible = attackCanDamage = false;
     campaignId = saved.campaignId || createCampaignId();
     saveRevision = Number(saved.revision) || 0;
     roomIndex = THREE.MathUtils.clamp(Number(saved.roomIndex) || 0, 0, CAMPAIGN_ROOMS.length - 1);
@@ -352,6 +369,7 @@ function loadCampaign() {
       shards: labProgress.collectedShards.filter(Boolean).length,
       echoStep: Boolean(saved.progress.echoStep), bellFound: Boolean(saved.progress.bellFound),
       bellRung: Boolean(saved.progress.bellRung), liftOpen: Boolean(saved.progress.liftOpen),
+      thornMantle: Boolean(saved.progress.thornMantle),
       memory: Boolean(saved.progress.memory), bossDefeated: Boolean(saved.progress.bossDefeated)
     });
     heroState.maxHp = Math.max(earnedMaxHp(), Number(saved.hero?.maxHp) || 3);
@@ -589,22 +607,27 @@ function updatePilgrimClips(dt, axis) {
 function makeEnemy(type, startX) {
   const group = new THREE.Group();
   const boss = type === 'warden';
-  const maxHp = boss ? 12 : type === 'sentinel' ? 4 : 3;
-  const height = boss ? 3.85 : type === 'sentinel' ? 2.55 : 2.4;
-  const visual = createCharacter(type, height, 4);
+  const cantor = type === 'cantor';
+  const maxHp = cantor ? 10 : boss ? 12 : type === 'sentinel' ? 4 : 3;
+  const height = cantor ? 3.45 : boss ? 3.85 : type === 'sentinel' ? 2.55 : 2.4;
+  const visual = createCharacter(cantor ? 'sentinel' : type, height, 4);
+  if (cantor) {
+    const halo = paint(group,'seal',0,2.65,{width:3.5,z:-.55,color:0x7ae7ba,order:2});
+    glow(halo,0x43ffd9,5,0,.68,3);
+  }
   visual.position.set(0, 0, 0);
   group.add(visual);
   const bar = new THREE.Group();
-  const width = boss ? 2.4 : 1.45;
+  const width = boss || cantor ? 2.4 : 1.45;
   box(bar, [width + .08, .1, .04], [0, 0, 0], material(0x130d1b));
-  const color = boss ? palette.gold : palette.pink;
+  const color = cantor ? palette.cyan : boss ? palette.gold : palette.pink;
   const fill = box(bar, [width, .055, .045], [0, 0, .03], material(color, color, .8));
   bar.position.set(0, height + (boss ? 1.05 : .22), .25);
   bar.visible = boss;
   group.add(bar);
   group.position.set(startX, 0, .48);
   group.userData = {
-    type, boss, hp: maxHp, maxHp, bar, fill, visual, hit: 0, cooldown: boss ? .8 : 0,
+    type, boss, cantor, stagger:0, hp: maxHp, maxHp, bar, fill, visual, hit: 0, cooldown: boss ? .8 : 0,
     pattern: 0, counterWindow: 0, counterPromptDelay: 0, counterPrompted: false,
     patrol: startX, spawnId: boss ? 'warden-arena' : `${type}-room-${roomIndex}`,
     state: 'rest', stateTime: 0, attackDirection: 1, testStationary: false
@@ -613,7 +636,7 @@ function makeEnemy(type, startX) {
 }
 
 function updateCharacterArt() {
-  const pose = pilgrimPose({
+  const pose = sword.guard ? 'ready' : pilgrimPose({
     hurt: hurtTimer > 0, attacking: heroState.attack > 0, phase: attackElapsed / .42,
     airborne: !heroState.grounded || heroState.dash > 0, landing: landingPulse > 0,
     walking: Math.abs(heroState.vx) > .45, time: simulationTime, turning: turnTimer > 0
@@ -622,17 +645,25 @@ function updateCharacterArt() {
   // The GLB supplies the attack sockets. The artwork already includes the sword.
   hero.visible = !pilgrimArt.visible;
   pilgrimArt.position.set(heroState.x, heroState.y, .48);
-  pilgrimArt.material.color.setHex(hurtTimer > 0 ? 0xff958c : 0xffffff);
+  pilgrimArt.material.color.setHex(hurtTimer > 0 ? 0xff958c : sword.flash ? 0x92ffed : 0xffffff);
+  guardArc.visible = Boolean(sword.guard || sword.flash);
+  if (guardArc.visible) {
+    const wave = sword.flash ? 1-sword.flash/.3 : 0;
+    guardArc.position.set(heroState.x,heroState.y+1.28,.56);
+    guardArc.scale.set(heroState.face*(1.18+wave*1.2),1.45+wave,1);
+    guardArc.material.opacity = sword.guard ? .86 : 1-wave;
+    guardArc.material.color.setHex(sword.flash ? 0x68ffff : 0xfff4dc);
+  }
   for (const foe of enemies) {
     const {type, state, visual, hit, hp, maxHp, boss, cooldown, counterWindow, attackDirection} = foe.userData;
     const direction = state === 'lunge' || state === 'windup' ? attackDirection : Math.sign(heroState.x - foe.position.x) || 1;
-    let pose = type;
-    if (type === 'sentinel' && (state === 'windup' || (state === 'recovery' && foe.userData.stateTime > .34))) pose = 'casting';
+    let pose = type === 'cantor' ? 'sentinel' : type;
+    if (pose === 'sentinel' && (state === 'windup' || (state === 'recovery' && foe.userData.stateTime > .34))) pose = 'casting';
     if (boss && (cooldown < .36 || counterWindow > .56)) pose = 'raised';
     setPose(visual, pose, direction);
-    visual.material.color.setHex(hit > 0 ? 0xff9786 : state === 'windup' ? 0xffcb7f : 0xffffff);
+    visual.material.color.setHex(hit > 0 ? 0xff9786 : foe.userData.stagger ? 0x71ffeb : state === 'windup' ? 0xffcb7f : foe.userData.cantor ? 0x91ffcf : 0xffffff);
     visual.rotation.z = state === 'windup' ? direction * .04 : state === 'lunge' ? -direction * .07 : 0;
-    foe.userData.bar.visible = boss || hp < maxHp;
+    foe.userData.bar.visible = boss || foe.userData.cantor || hp < maxHp;
   }
 }
 
@@ -698,7 +729,7 @@ function updateBellVisual(dt) {
 }
 
 function updateScore() {
-  scoreMode(roomIndex === 21 && !labProgress.bossDefeated && !inVision(), depthMapOpen && !inVision());
+  scoreMode((inChapel ? !labProgress.thornMantle : roomIndex === 21 && !labProgress.bossDefeated) && !inVision(), depthMapOpen && !inVision());
 }
 
 function setGuide(page) {
@@ -750,6 +781,14 @@ function clearRoomEnemies() {
 
 function spawnRoomEnemies(index) {
   clearRoomEnemies();
+  if (inChapel) {
+    if (!labProgress.thornMantle) {
+      enemy = makeEnemy('cantor',2.1);
+      enemies.push(enemy);
+      scene.add(enemy);
+    }
+    return;
+  }
   const room = CAMPAIGN_ROOMS[index];
   if (!room || room.reward === 'movement' || room.layout === 'dawn') return;
   if (room.boss) {
@@ -772,11 +811,13 @@ function spawnRoomEnemies(index) {
   }
 }
 
-function moveToRoom(target, spawnX = -8.3, reason = 'DESCENT CONTINUES') {
+function moveToRoom(target, spawnX = -8.3, reason = 'DESCENT CONTINUES', enterChapel = false) {
   if (saveLocked) return false;
   const destination = CAMPAIGN_ROOMS[target];
   if (!destination) return false;
+  inChapel = enterChapel;
   roomIndex = destination.id;
+  Object.assign(sword,swordplay());
   waitingAfterFall = false;
   heroState.x = spawnX;
   heroState.y = 0;
@@ -797,6 +838,8 @@ function moveToRoom(target, spawnX = -8.3, reason = 'DESCENT CONTINUES') {
 }
 
 function resetCampaign() {
+  inChapel = false;
+  Object.assign(sword,swordplay());
   clearCampaignSave();
   campaignId = createCampaignId();
   saveRevision = 0;
@@ -812,7 +855,7 @@ function resetCampaign() {
   labProgress.collectedShards.fill(false);
   labProgress.brokenWalls.fill(false);
   labProgress.optionalRewards.fill(false);
-  Object.assign(labProgress, {shards: 0, echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, bossDefeated: false});
+  Object.assign(labProgress, {shards: 0, echoStep: false, bellFound: false, bellRung: false, liftOpen: false, memory: false, thornMantle:false, bossDefeated: false});
   depthComplete = false;
   victoryOverlayOpen = false;
   depthMapOpen = false;
@@ -826,8 +869,9 @@ function resetCampaign() {
 }
 
 function buildRoom(index) {
-  const room = CAMPAIGN_ROOMS[index] || CAMPAIGN_ROOMS[0];
+  const room = inChapel ? chapel : CAMPAIGN_ROOMS[index] || CAMPAIGN_ROOMS[0];
   roomIndex = room.id;
+  mantle?.reset();
   labProgress.visited[room.id] = true;
   bellWaves.splice(0).forEach(wave => disposeObject3D(wave.mesh));
   bellWarmPulse = 0;
@@ -848,9 +892,15 @@ function buildRoom(index) {
   roomLight.color.setHex(tint.light);
   roomLight.intensity = tint.intensity;
   scene.fog.color.setHex(tint.background);
-  dressRoom(roomDecor, room, roomSealBroken[index]);
-  const design = ROOM_DESIGNS[index] || ROOM_DESIGNS[0];
-  roomGaps = (ROOM_GAPS[index] || []).map(gap => ({
+  dressRoom(roomDecor, room, roomSealBroken[index],labProgress);
+  chapelDoor = null;
+  if (index === 4) {
+    chapelDoor = gateAt(-7.7,inChapel || labProgress.brokenWalls[4]);
+    chapelDoor.userData.light.material.color.setHex(0x77ffcd);
+    roomDecor.add(chapelDoor);
+  }
+  const design = inChapel ? {} : ROOM_DESIGNS[index] || ROOM_DESIGNS[0];
+  roomGaps = (inChapel ? [] : ROOM_GAPS[index] || []).map(gap => ({
     ...gap,
     crossed: heroState.x > gap.right
   }));
@@ -988,7 +1038,13 @@ function strikeTrainingEnemy(previous, current) {
   const target = candidates.sort((a, b) => Math.abs(a.position.x - hero.position.x) - Math.abs(b.position.x - hero.position.x))[0];
   if (!target) return false;
   attackHitTargets.add(target);
-  target.userData.hp -= 1;
+  applyImpact(target,strikeDamage(sword,heroState,target.userData));
+  heroState.x = THREE.MathUtils.clamp(heroState.x - heroState.face * .08, -8.8, 8.8);
+  return true;
+}
+
+function applyImpact(target,damage) {
+  target.userData.hp = Math.max(0,target.userData.hp-damage);
   effect(!target.userData.hp && target.userData.kind ? 'break' : 'hit');
   target.userData.hit = .24;
   if (target.userData.kind === 'wall') {
@@ -1003,6 +1059,7 @@ function strikeTrainingEnemy(previous, current) {
     target.visible = false;
     if (target.userData.kind === 'wall') {
       labProgress.brokenWalls[roomIndex] = true;
+      if (chapelDoor) chapelDoor.visible = true;
       const design = ROOM_DESIGNS[roomIndex];
       if (design?.breakable && !labProgress.optionalRewards[roomIndex]) {
         optionalRelic = makeMemoryShard();
@@ -1013,6 +1070,14 @@ function strikeTrainingEnemy(previous, current) {
         scene.add(optionalRelic);
       }
       status.textContent = `${design?.breakable?.optionalReward?.toUpperCase() || 'HIDDEN CHAMBER'} REVEALED`;
+      saveCampaign();
+    }
+    if (target.userData.cantor) {
+      labProgress.thornMantle = true;
+      lightGrove(roomDecor);
+      heroState.hp = heroState.maxHp;
+      updateScore();
+      effect('bell');
       saveCampaign();
     }
     if (target.userData.boss) {
@@ -1045,17 +1110,30 @@ function strikeTrainingEnemy(previous, current) {
     saveCampaign();
   }
   emitImpactBurst(target.position, target.userData.kind === 'seal' ? palette.gold : target.userData.kind === 'wall' ? palette.pink : palette.cyan);
-  heroState.x = THREE.MathUtils.clamp(heroState.x - heroState.face * .08, -8.8, 8.8);
-  if (target.userData.kind === 'wall' && target.userData.hp <= 0) status.textContent = `${label} BROKEN // HIDDEN CHAMBER OPEN`;
+  if (target.userData.cantor && target.userData.hp <= 0) status.textContent = 'THORN MANTLE EQUIPPED // PARRIES RESTORE VITALITY';
+  else if (target.userData.kind === 'wall' && target.userData.hp <= 0) status.textContent = `${label} BROKEN // HIDDEN CHAMBER OPEN`;
   else if (target.userData.hp) status.textContent = `${label} HIT // ${target.userData.hp} VITALITY REMAINING`;
   else if (target.userData.kind !== 'seal') status.textContent = `${label} DEFEATED // ROOM CLEAR`;
   else if (roomIndex === 17) status.textContent = 'PUMP SEAL BROKEN // WATER DROPS / CLAPPER EXPOSED';
   else if (roomIndex !== 20) status.textContent = `${label} BROKEN // PASSAGE REVEALED`;
+}
+
+function tryParry(sourceX,foe) {
+  if (!parry(sword,heroState,sourceX,foe?.userData,labProgress.thornMantle)) return false;
+  effect('echo');
+  emitImpactBurst(hero.position,palette.gold);
+  status.textContent = 'PARRY // COUNTER NOW';
   return true;
 }
 
 function respawnLabHero(reason) {
   deathCount += 1;
+  mantle.reset();
+  Object.assign(sword,swordplay());
+  if (inChapel && !labProgress.thornMantle) {
+    spawnRoomEnemies(4);
+    lastSafeFooting = {x:-6.8,y:0};
+  }
   effect('fall');
   // Stay safe from incoming bolts while waiting for fresh input on the ledge.
   waitingAfterFall = heroState.y < -1.8;
@@ -1063,6 +1141,7 @@ function respawnLabHero(reason) {
   if (warden && !labProgress.bossDefeated) {
     warden.userData.hp = warden.userData.maxHp;
     warden.userData.cooldown = .8;
+    warden.userData.stagger = 0;
     warden.userData.pattern = 0;
     warden.userData.counterWindow = 0;
     warden.userData.counterPromptDelay = 0;
@@ -1129,6 +1208,13 @@ function addBolt(mesh) {
 function updateEnemyAI(dt, elapsed) {
   for (const foe of enemies) {
     if (!foe.visible || foe.userData.hp <= 0) continue;
+    if (foe.userData.cantor && heroState.x < -6.2 && foe.userData.state==='rest' && !foe.userData.stagger) continue;
+    if (foe.userData.stagger > 0) {
+      foe.userData.stagger = Math.max(0,foe.userData.stagger-dt);
+      foe.userData.hit = Math.max(0,foe.userData.hit-dt);
+      if (foe.userData.boss) foe.userData.counterWindow = foe.userData.stagger;
+      continue;
+    }
     foe.userData.cooldown = Math.max(0, foe.userData.cooldown - dt);
     foe.userData.counterWindow = Math.max(0, (foe.userData.counterWindow || 0) - dt);
     foe.userData.counterPromptDelay = Math.max(0, (foe.userData.counterPromptDelay || 0) - dt);
@@ -1188,6 +1274,7 @@ function updateEnemyAI(dt, elapsed) {
         foe.position.x += foe.userData.attackDirection * 3.8 * dt;
         foe.userData.stateTime -= dt;
         if (Math.abs(dx) < 1.25 && heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0 && heroState.y < .55) {
+          if (tryParry(foe.position.x,foe)) continue;
           heroState.x = THREE.MathUtils.clamp(heroState.x + Math.sign(dx) * .22, -8.8, 8.8); heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; heroState.hitCooldown = .7; updateLabHealth(); status.textContent = `WALKER CROOK HIT // VITALITY ${heroState.hp}/${heroState.maxHp}`;
         }
         if (foe.userData.stateTime <= 0) { foe.userData.state = 'recovery'; foe.userData.stateTime = .55; status.textContent = 'WALKER RECOVERY // COUNTER NOW'; }
@@ -1199,30 +1286,88 @@ function updateEnemyAI(dt, elapsed) {
       }
     } else {
       foe.position.y = .18 + Math.sin(elapsed * 2.2 + foe.userData.patrol) * .12;
-      if (foe.userData.state === 'rest' && Math.abs(dx) < 8 && foe.userData.cooldown <= 0) {
-        foe.userData.state = 'windup'; foe.userData.stateTime = .65; foe.userData.attackDirection = Math.sign(dx) || 1; status.textContent = 'SENTINEL PETALS OPEN // EVADE THE AIM';
+      const cantor = foe.userData.cantor;
+      if (cantor && foe.userData.state === 'rest' && Math.abs(dx)>2.2) {
+        foe.position.x += Math.sign(dx)*1.1*dt;
+      }
+      if (foe.userData.state === 'rest' && Math.abs(dx) < (cantor ? 15 : 8) && foe.userData.cooldown <= 0) {
+        foe.userData.state = 'windup';
+        foe.userData.stateTime = cantor && foe.userData.hp<=5 ? .42 : .65;
+        foe.userData.attackDirection = Math.sign(dx) || 1;
+        status.textContent = cantor ? (foe.userData.pattern%2 ? 'THORN WAVE // PREPARE TO JUMP' : 'BRIAR CANTOR // FACE THE GOLDEN BOLT') : 'SENTINEL PETALS OPEN // EVADE THE AIM';
       } else if (foe.userData.state === 'windup') {
         foe.userData.stateTime -= dt;
         if (foe.userData.stateTime <= 0) {
-          const orb = new THREE.Mesh(new THREE.SphereGeometry(.11, 8, 8), material(palette.gold, palette.gold, 1.4));
-          orb.position.set(foe.position.x, foe.position.y + .88, .1);
           effect('bolt');
+          // The Cantor alternates a reflected bolt with a low thorn wave.
+          const sweep = cantor && foe.userData.pattern++ % 2 === 1;
+          const color = sweep ? palette.pink : palette.gold;
+          const orb = new THREE.Mesh(new THREE.SphereGeometry(sweep ? .24 : .12, 12, 10),material(color,color,1.5));
+          orb.position.set(foe.position.x, sweep ? .75 : foe.position.y + .88, .1);
           addBolt(orb);
-          projectiles.push({mesh: orb, vx: Math.sign(dx) * 3.2, vy: 0, gravity: 0, life: 3, spawnId: foe.userData.spawnId});
-          foe.userData.state = 'recovery'; foe.userData.stateTime = .5; foe.userData.cooldown = 1.8;
-          status.textContent = 'SENTINEL BOLT // RECOVERY / KEEP MOVING';
+          projectiles.push({mesh:orb,vx:(Math.sign(dx)||1)*(cantor ? sweep ? 5.8 : 4.25 : 3.2),
+            vy:0,gravity:0,life:4,spawnId:foe.userData.spawnId,groundWave:sweep});
+          foe.userData.state = 'recovery';
+          foe.userData.stateTime = .5;
+          foe.userData.cooldown = cantor ? 1.08 : 1.8;
+          status.textContent = sweep ? 'THORN WAVE // JUMP CLEAR' : 'GOLDEN BOLT // PARRY TO RETURN';
         }
       } else if (foe.userData.state === 'recovery') {
         foe.userData.stateTime -= dt;
-        if (foe.userData.stateTime <= 0) { foe.userData.state = 'rest'; status.textContent = 'SENTINEL REST // CENSER LOCKED'; }
+        if (foe.userData.stateTime <= 0) {
+          foe.userData.state = 'rest';
+          if (!cantor) status.textContent = 'SENTINEL REST // CENSER LOCKED';
+        }
       }
     }
 
     foe.userData.hit = Math.max(0, foe.userData.hit - dt);
   }
   for (let i = projectiles.length - 1; i >= 0; i--) {
-    const shot = projectiles[i]; shot.life -= dt; shot.mesh.position.x += shot.vx * dt; shot.mesh.position.y += (shot.vy || 0) * dt; shot.vy = (shot.vy || 0) + (shot.gravity || 0) * dt;
-    if (Math.abs(shot.mesh.position.x - hero.position.x) < .35 && Math.abs(shot.mesh.position.y - (hero.position.y + 1.3)) < .72) { if (heroState.dashInvuln <= 0 && heroState.hitCooldown <= 0) { heroState.hp = Math.max(0, heroState.hp - 1); hurtTimer = .18; updateLabHealth(); status.textContent = `ECHO BOLT HIT // VITALITY ${heroState.hp}/${heroState.maxHp}`; } heroState.hitCooldown = .7; shot.life = 0; }
+    const shot = projectiles[i];
+    shot.life -= dt;
+    const point = shot.mesh.position;
+    const source = enemies.find(foe=>foe.userData.spawnId===shot.spawnId);
+    if (shot.reflected) {
+      if (!source?.visible) shot.life = 0;
+      else {
+        const dx = source.position.x-point.x, dy = source.position.y + 1.4-point.y;
+        const distance = Math.hypot(dx,dy);
+        if (distance < .28) {
+          applyImpact(source,2);
+          shot.life = 0;
+        } else {
+          point.x += dx/distance * dt * 12;
+          point.y += dy/distance * dt * 12;
+        }
+      }
+    } else {
+      point.x += shot.vx*dt;
+      point.y += shot.vy*dt;
+      shot.vy += shot.gravity*dt;
+      if (source?.userData.cantor && !source.visible) shot.life = 0;
+      else if (Math.abs(point.x-hero.position.x)<.35 && Math.abs(point.y-hero.position.y-1.3)<.72) {
+        const blocked = !shot.groundWave && !shot.gravity && tryParry(point.x,source);
+        if (blocked) {
+          shot.life = 0;
+          if (source?.visible && !source.userData.boss) {
+            shot.reflected = true;
+            shot.life = 2;
+            shot.mesh.material.color.setHex(palette.cyan);
+            shot.mesh.scale.setScalar(1.6);
+          }
+        } else {
+          if (heroState.dashInvuln<=0 && heroState.hitCooldown<=0) {
+            heroState.hp = Math.max(0,heroState.hp-1);
+            hurtTimer = .18;
+            updateLabHealth();
+            status.textContent = 'ECHO BOLT HIT // VITALITY ' + heroState.hp + '/' + heroState.maxHp;
+          }
+          heroState.hitCooldown = .7;
+          shot.life = 0;
+        }
+      }
+    }
     if (shot.life <= 0 || shot.mesh.position.y < -.8 || shot.mesh.position.y > 7.5) { disposeObject3D(shot.mesh); projectiles.splice(i, 1); }
   }
 }
@@ -1241,6 +1386,7 @@ function addParticles() {
 
 let cameraNeedsSnap = true;
 function renderWorld(dt) {
+  mantle.draw(labProgress.thornMantle);
   const follow = THREE.MathUtils.clamp(1.98 - camera.aspect, touchPad ? .56 : .26, 1);
   const target = heroState.x * follow + pointerX * .3;
   camera.position.x = cameraNeedsSnap ? target : THREE.MathUtils.damp(camera.position.x,target,6,dt);
@@ -1308,6 +1454,9 @@ async function setup() {
     status.textContent = `PILGRIM PROVISIONAL RIG // ${simCore.backend}`;
   }
   pilgrimArt = createCharacter('idle', 2.75, 5);
+  mantle = createMantle(scene);
+  guardArc = makeSlashArc();
+  scene.add(guardArc);
   scene.add(pilgrimArt);
   updateCharacterArt();
   attackTrail = makeSlashArc();
@@ -1430,8 +1579,8 @@ async function setup() {
   window.addEventListener('keydown', event => {
     if (root.classList.contains('hidden')) return;
     const key = event.key.toLowerCase();
-    if (['escape', 'f1', '?', 'i', ' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'm', 'e', '`'].includes(key)) event.preventDefault();
-    if (event.repeat && (!keys.has(key) || [' ', 'j', 'l', 'shift', 'm'].includes(key))) return;
+    if (['escape', 'f1', '?', 'i', ' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'k', 'l', 'shift', 'm', 'e', '`'].includes(key)) event.preventDefault();
+    if (event.repeat && (!keys.has(key) || [' ', 'j', 'k', 'l', 'shift', 'm', 'e'].includes(key))) return;
     press(key,true);
   });
   function press(key, keyboard = false) {
@@ -1443,7 +1592,12 @@ async function setup() {
     }
     if (key === '`') { document.querySelector('#depth-debug')?.classList.toggle('hidden'); return; }
     if (depthMapOpen) return;
-    if (['escape', 'f1', '?', 'i', ' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'e'].includes(key)) waitingAfterFall = false;
+    if (['escape', 'f1', '?', 'i', ' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'k', 'l', 'shift', 'e'].includes(key)) waitingAfterFall = false;
+    if (key === 'e' && ['chapel','leave'].includes(availablePassage())) {
+      effect('page');
+      moveToRoom(4,-6.8,inChapel ? 'RETURN TO THE GALLERY' : labProgress.thornMantle ? 'THE CHAPEL IS STILL' : 'BRIAR CANTOR',!inChapel);
+      return;
+    }
     if (key === 'e' && availablePassage() === 'e') {
       effect('bell');
       moveToRoom(20, -8.3, 'BELL LIFT // RISING TO THE SUNKEN SEAL');
@@ -1462,7 +1616,9 @@ async function setup() {
       moveToRoom(room.down, 8.3, 'VERTICAL RETURN');
       return;
     }
-    if (key === 'j' && heroState.attackCooldown <= 0 && hurtTimer <= 0 && heroState.dash <= 0 && heroState.dashInvuln <= 0) {
+    if (key === 'k' && hurtTimer <= 0 && raiseGuard(sword,heroState)) effect('page');
+    if (key === 'j' && !sword.guard && heroState.attackCooldown <= 0 && hurtTimer <= 0 && heroState.dash <= 0 && heroState.dashInvuln <= 0) {
+      swing(sword);
       attackCount += 1;
       effect('slash');
       heroState.attack = .42;
@@ -1481,6 +1637,7 @@ async function setup() {
     }
     if ((key === 'l' || key === 'shift') && heroState.dash <= 0 && heroState.dashCooldown <= 0) {
       effect('dash');
+      sword.guard = 0;
       heroState.dash = .18;
       heroState.dashInvuln = .24;
       heroState.dashCooldown = 1.05;
@@ -1503,7 +1660,7 @@ async function setup() {
     if (document.hidden && touchPad && !depthMapOpen && !victoryOverlayOpen && !inVision() && !root.classList.contains('hidden')) press('m');
     clock.getDelta();
   });
-  status.textContent = `A/D OR ARROWS MOVE • SPACE JUMP • J STRIKE • L DASH • ${pilgrimAssetStatus} • ${simCore.backend}`;
+  status.textContent = `A/D OR ARROWS MOVE • SPACE JUMP • J STRIKE • K PARRY • L DASH • ${pilgrimAssetStatus} • ${simCore.backend}`;
   initialized = true;
   resize();
   function publishState() {
@@ -1511,7 +1668,7 @@ async function setup() {
     updateTouchControls();
     const safeJump = roomIndex === 0 && heroState.x > 2.5 && heroState.x < roomGaps[0].left &&
       runningJump(simCore,heroState,roomGaps[0],roomHazards[0]);
-    teach(roomIndex,labProgress,heroState,roomGaps[0],enemies[0],roomSeal,waitingAfterFall,availablePassage(),depthComplete,safeJump);
+    teach(roomIndex,labProgress,heroState,roomGaps[0],enemies[0],roomSeal,waitingAfterFall,availablePassage(),depthComplete,safeJump,sword,inChapel);
     const path = roomDecor.userData.jumpPath;
     if (path) path.visible = learningGap(roomIndex,labProgress) && heroState.x < roomGaps[0].right;
     const gripPoint = new THREE.Vector3();
@@ -1521,6 +1678,9 @@ async function setup() {
     const warden = enemies.find(foe => foe.userData.boss);
     window.__prompt03Metrics = {
       tick: Math.round(simulationTime / FIXED_DT),
+      ...(manualTicks && {guard:sword.guard,parryFlash:sword.flash,combo:sword.combo,chain:sword.chain,inChapel,
+        thornMantle:labProgress.thornMantle,groveLit:roomDecor.userData.grove?.lit,foes:enemies.map(({userData:f,position})=>
+          ({type:f.type,x:position.x,hp:f.hp,stagger:f.stagger,state:f.state}))}),
       vx: heroState.vx, vy: heroState.vy,
       onBalcony: heroState.onBalcony,
       hurtTimer, waitingAfterFall, attackCooldown: heroState.attackCooldown,
@@ -1578,6 +1738,7 @@ async function setup() {
   function simulateTick() {
     const dt = FIXED_DT;
     const elapsed = simulationTime;
+    advanceSword(sword,dt);
     const beforeX = heroState.x;
     const beforeRoom = roomIndex;
     const beforeHealth = heroState.hp;
@@ -1647,7 +1808,8 @@ async function setup() {
       }
     }
     if (heroState.x < -8.7 && activeRoom.id > 0) {
-      moveToRoom(activeRoom.id - 1, 8.3, 'BACKTRACK');
+      if (inChapel) moveToRoom(4,-6.8,'RETURN TO THE GALLERY');
+      else moveToRoom(activeRoom.id - 1, 8.3, 'BACKTRACK');
     }
     heroState.dash = Math.max(0, heroState.dash - dt);
     heroState.dashInvuln = Math.max(0, heroState.dashInvuln - dt);
@@ -1782,12 +1944,17 @@ async function setup() {
     attackTrail.visible = Boolean(heroState.attack > 0 && attackCanDamage && attackTrail.userData.reach && attackElapsed < .28);
     if (attackTrail.visible) {
       attackTrail.position.set(heroState.x, heroState.y+1.31, .48);
-      attackTrail.scale.set(heroState.face * attackTrail.userData.reach,1.19,1);
+      attackTrail.scale.set(heroState.face * attackTrail.userData.reach,sword.combo===2 ? -1.24 : sword.combo===3 ? 1.5 : 1.19,1);
+      attackTrail.rotation.z = heroState.face*(sword.combo===2 ? 1 : -1)*(attackElapsed-.16)*1.5;
+      attackTrail.material.color.setHex(sword.combo===3 ? 0x87fffb : 0xffffff);
       attackTrail.material.opacity = Math.min(.78,(.28-attackElapsed)*9);
     }
     updateImpactBursts(dt);
     updateEnemyAI(dt, elapsed);
-    if (heroState.hp < beforeHealth) effect('hurt');
+    if (heroState.hp < beforeHealth) {
+      sword.chain = sword.guard = 0;
+      effect('hurt');
+    }
     if (heroState.grounded && roomIndex === beforeRoom && !waitingAfterFall) {
       if (inAir) effect('land');
       else if (Math.floor(heroState.x/1.05) !== Math.floor(beforeX/1.05) && !heroState.dash) effect('step');
@@ -1806,6 +1973,7 @@ async function setup() {
       if (gate?.visible) gate.userData.light.material.opacity = .75 + .2*Math.sin(elapsed*3);
     }
     updateBellVisual(dt);
+    mantle.update(heroState,pilgrimArt,simulationTime,dt,attackElapsed,hurtTimer,sword.guard,sword.combo);
     simulationTime += dt;
     publishState();
   }

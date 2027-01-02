@@ -135,7 +135,9 @@ h2 span { color:var(--cyan); }
 .touch-actions { right:var(--inset-right); }
 #touch-controls [data-control] { width:var(--thumb); height:var(--thumb); border-radius:50%; flex-direction:column; gap:2px; letter-spacing:.04em; font-size:clamp(10px,calc(var(--thumb) * .17),13px); }
 #touch-controls .touch-move svg { fill:#f7d79c; stroke-width:1.1; }
-#touch-controls [data-control="dash"] { position:absolute; bottom:calc(var(--thumb) + 6px); right:calc(var(--thumb) * .6); }
+#touch-controls [data-control="dash"], #touch-controls [data-control="parry"] { position:absolute; bottom:calc(var(--thumb) + 7px); right:0; }
+#touch-controls [data-control="parry"] { right:calc(var(--thumb) + 10px); color:#c5fbef; border-color:#8ac4bb; }
+#touch-controls [data-control="parry"].recovering { opacity:.56; }
 #touch-controls [data-control="jump"] { background:radial-gradient(ellipse at 50% 0%,#98683dce,#492b1bdd 64%,#100c13ed); border-color:#ffe5a9; }
 #touch-controls .touch-passage {
   position:absolute; bottom:calc(var(--thumb) + 10px); left:0;

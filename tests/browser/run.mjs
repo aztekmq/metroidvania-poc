@@ -11,6 +11,7 @@ import {issueIdFor, loadIssueIndex} from '../support/issues.mjs';
 import {checkGuide, checkTouchGuide, observeSound} from './guide.mjs';
 import {checkTouchControls} from './touch.mjs';
 import {checkpointRecovery, retryRenderer, firstJumpWindow, echoStepWindow} from './review.mjs';
+import {checkParry,checkChapel} from './chapel.mjs';
 import {verifyLoop} from './loop.mjs';
 
 const cases = [];
@@ -374,6 +375,11 @@ if (browser.error) {
       return {wasm,js};
     });
   }
+
+  await run('swordplay','timed frontal parries, reflected bolts and three-hit chain',() =>
+    withCampaign(checkParry,{manualTicks:true}));
+  await run('swordplay','Briar Chapel and Thorn Mantle persist after Continue',() =>
+    withCampaign(checkChapel,{manualTicks:true,touch:true,viewport:{width:844,height:390}}));
 
   await run('guide', 'opening, help, audio, first crossing and journal replay', () =>
     withCampaign(checkGuide,{manualTicks:true,keepIntro:true,initScript:observeSound}));

@@ -26,6 +26,8 @@ production services are touched.
 | `npm run test:browser` | Browser entry, manifest, combat, fallback, traversal, save, telegraph, responsive and ordinary-input checks |
 | `npm run test:perf` | Legacy canvas, health DOM, frame-time percentile and room-transition resource checks |
 | `VANTA_SEED=seed-02 npm run test:discover` | Bounded seeded discovery and outstanding-trace replay |
+| `VANTA_CASE=review npm run test:browser` | Sweep both tutorial timing windows on WASM and JavaScript, corrupt completed saves, and retry WebGL startup |
+| `VANTA_CASE=swordplay npm run test:browser` | Check parries in both directions, reflected bolts, combos, the hidden encounter and equipment after Continue |
 | `VANTA_CASE=stale-tab npm run test:browser` | Focus the browser runner on a named production-path case |
 | `npm run test:replay -- <trace-file>` | Validate and replay a recorded timed keyboard trace with its assertion |
 | `npm run test:all` | **One routine command:** runs unit, browser, performance and discovery groups, compares full-run history, updates the issue index and atomically publishes the latest report |
@@ -72,7 +74,15 @@ rule and scenario. A replayable discovery stores its validated inputs inside
 the issue index. The discovery group executes those inputs even on later
 seeds and after verification. Replay in a new context checks that the same
 rule fails. A failed first attempt stays visible after a successful retry.
-Named cases such as a multi-tab save race retain a focused reproduction.
+A passing one-off retry does not become required coverage. A failed focused
+reproduction remains linked and must run again.
+
+One symptom can have several distinct input sequences. The index retains
+the first trace under `regression` and any others under `additionalRegressions`.
+The seed is excluded from identity. Timings, keys, viewport, fixture, backend
+and assertion are part of identity. Each retained sequence needs its own
+confirmation and matching passing replay. Missing or substituted inputs
+block verification.
 
 Run `VANTA_CASE=feedback-loop npm run test:browser` to see input loss injected
 only in isolated browser contexts. The test checks detection, persistence,
@@ -94,6 +104,10 @@ malformed reports remain visible as triage cases rather than being discarded.
 | Gap respawn inside a pit | browser / traversal |
 | Map pause advancing simulation | browser / pause |
 | Malformed primary with valid backup | browser / saves |
+| Inconsistent victory, rewards and backup rotation after falling | browser / review and unit / review |
+| WebGL unavailable at startup | browser / review |
+| Unsafe jump advice or unearned practice success | browser / review and guide |
+| Distinct reproductions and transient retries | unit / review |
 | Unrecoverable save bytes | browser / saves |
 | Stale same-campaign tab overwrite | browser / saves + issue index |
 | Warden telegraph overwrite | browser / telegraphs |

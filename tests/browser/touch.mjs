@@ -22,9 +22,12 @@ export async function checkTouchControls({page, context, diagnostics}) {
           !button.contains(document.elementFromPoint(left+width/2,top+height/2));
       }).map(button=>button.outerHTML.slice(0,90)));
     assert.deepEqual(obscured,[]);
-    assert.equal(await page.locator('#touch-controls button:visible').count(),6);
+    assert.equal(await page.locator('#touch-controls button:visible').count(),7);
   }
 
+  await control('parry').tap();
+  assert.ok((await step(1)).guard>0);
+  await page.evaluate(()=>window.__vantaTest.resetFixture({roomIndex:0,x:-1.2,face:1}));
   const right = await point('right');
   const left = await point('left');
   const jump = await point('jump',2);

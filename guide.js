@@ -5,6 +5,7 @@ import {effect} from './audio.js';
 export const touchDevice = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
 const touch = touchDevice;
 const jump = touch ? 'Jump' : 'Space';
+const parry = touch ? 'Parry' : 'K';
 const strike = touch ? 'Slash' : 'J';
 const dash = touch ? 'Dash' : 'Shift';
 const right = touch ? '▶' : 'D';
@@ -118,6 +119,7 @@ function drawRooms(rooms, progress, seals, current, goal, designs) {
         if (room.sealed) exits.push(seals[id] ? 'Seal broken.' : 'Golden seal intact.');
         if (up != null || down != null) exits.push((up != null ? 'Ascend' : 'Descend') + ' at the edge to room ' + ((up ?? down)+1) + '.');
         if (room.bell && progress.liftOpen) exits.push('Lift to the Sunken Seal.');
+        if (id===4 && progress.brokenWalls[4]) exits.push(progress.thornMantle ? 'Briar Chapel restored.' : 'The west arch leads to Briar Chapel.');
         if (progress.optionalRewards[id]) exits.push('Relic recovered.');
         if (progress.collectedShards[id]) exits.push('Shard recovered.');
       }
@@ -135,15 +137,19 @@ function writeJournal(rooms, designs, progress, seals, complete) {
   const discoveries = [];
   const record = (...args) => discoveries.unshift(note(...args));
   record('The Floodline', 'The last Pilgrim', 'The bell once called every name in Vanta. I will carry those voices out of the flood.');
-  if (progress.visited[2] || progress.visited[4]) record('Field note', 'Ash Walker', 'When the crook draws back, jump clear. Turn to face the Walker and slash while it recovers.');
+  if (progress.visited[2] || progress.visited[4]) record('Field note', 'Ash Walker', 'Face the Walker. Parry as the crook lunges to stagger it, then land a heavy counter. Jumping also clears the attack.');
   if (progress.visited[8]) record('Choir Gallery', 'The empty bell', 'Only a socket remains inside the bell. Its clapper was washed down to the Black Reservoir.');
-  if (progress.visited[13]) record('Field note', 'Reservoir Sentinel', 'When the petals open, a bolt is coming. Jump over it or dash through it, then close the distance.');
+  if (progress.visited[13]) record('Field note', 'Reservoir Sentinel', 'Opening petals signal a bolt. Face it and parry just before impact to send it back at the Sentinel.');
   for (const room of rooms) {
     const {id,name} = room;
     if (seals[id]) record(name, 'Seal broken', 'Two blows shattered the gold disc. The way through this chamber stays open.');
     if (progress.collectedShards[id]) record(name, 'Memory shard', 'I heard a voice beneath the water. My maximum vitality grew by one diamond.');
     if (progress.optionalRewards[id]) record(name,titleCase(designs[id].breakable?.optionalReward || 'Hidden relic'), 'Behind the cracked wall I found a relic. It restored my health and added one vitality diamond.');
   }
+  if (progress.brokenWalls[4]) record('Moss Gallery','Briar Chapel',progress.thornMantle
+    ? 'The Cantor has fallen. The chapel lamps burn green again.'
+    : 'A hymn drifts through the west arch. Enter with ' + (touch ? 'Enter chapel' : 'E') + '. Parry the Cantor’s gold bolt and jump the low pink wave.');
+  if (progress.thornMantle) record('Equipped','Thorn Mantle','The Cantor’s mantle mends one vitality diamond whenever I parry a blow.');
   if (progress.echoStep) record('Ability', 'Echo Step', 'The clapper answers my footsteps. Press ' + jump + ' a second time in the air to reach the bell balcony.');
   if (progress.bellRung) record('Choir Gallery', 'The bell sings', 'The arch at the east end of the gallery is a lift. It leads to the Sunken Seal.');
   if (progress.visited[21]) record('Field note', 'Warden of Tides', 'Jump over low waves. Dash through bolts and move between falling drops. The Warden is vulnerable just after each attack.');
@@ -157,10 +163,11 @@ function controls(echoStep) {
   const rows = [
     [touch ? '◀  ▶' : 'A / D or ← →','Hold to run'],
     [jump,echoStep ? 'Jump again in the air for Echo Step' : 'Jump while running to clear gaps'],
-    [strike,'Slash in the direction you face'],
+    [strike,'Chain three hits in quick succession for a heavy final cut'],
+    [parry,'Face a lunge or bolt and parry just before impact. Strike while the foe staggers.'],
     [touch ? 'Dash' : 'Shift or L','Hold a direction to burst through danger'],
     [touch ? 'Ascend / Descend' : 'W / S or ↑ ↓','Use a side passage near a room’s edge'],
-    [touch ? 'Use lift' : 'E','Ride an active lift'],
+    [touch ? 'Use lift / Enter chapel' : 'E','Ride the lift or enter the hidden arch'],
     [touch ? 'Map' : 'M or Esc','Pause and open the map'],
     [touch ? 'Map → Journal' : 'I','Review discoveries']
   ];
@@ -201,8 +208,21 @@ export function openGuide(page, rooms, designs, id, progress, seals, complete, r
 
 // A prompt changes only when the player reaches the relevant point or
 // performs the action. An idle player never misses a timed tutorial card.
-function instruction(id, p, hero, gap, enemy, seal, waiting, passage, done, safeJump) {
+function instruction(id, p, hero, gap, enemy, seal, waiting, passage, done, safeJump, sword, inChapel) {
   const {x,grounded} = hero;
+  if (passage==='chapel') return ['passage','Briar Chapel',touch ? 'Tap Enter chapel to take the hidden path.' : 'Press E to enter the hidden chapel.'];
+  if (inChapel && p.thornMantle) return ['left','Thorn Mantle equipped','Parries now heal one diamond. Leave by the west arch.'];
+  if (enemy?.visible && enemy.userData.stagger>0) return ['slash','Staggered','Press ' + strike + ' now for a heavy counter.'];
+  if (sword.chain && enemy?.visible) return ['slash',sword.combo===2 ? 'Finishing cut' : 'Chain a second cut','Press ' + strike + ' as your blade settles.'];
+  if (inChapel) {
+    if (enemy?.userData.state==='windup' && enemy.userData.pattern%2===1) return ['jump','Thorn wave','Jump the pink wave when it reaches you.'];
+    if (passage==='leave') return ['right','Briar Cantor','Go right to fight or left to leave the chapel.'];
+    return ['parry','Briar Cantor','Face gold bolts and press ' + parry + ' just before impact. Jump pink waves.'];
+  }
+  if (id===4 && !p.brokenWalls[4] && x < -5) {
+    if (x < -7.2) return ['right','A hollow wall','Step to the right of the cracked stone, then turn left.'];
+    return ['slash','A hollow wall','Face left and strike the cracked stone twice.'];
+  }
   if (done) return;
   if (waiting) return ['jump','Try again', 'Hold a direction and press ' + jump + ' just before the edge.'];
   if (id === 0 && !p.visited[1]) {
@@ -248,8 +268,8 @@ function instruction(id, p, hero, gap, enemy, seal, waiting, passage, done, safe
   }
   if (enemy?.visible && (id === 2 || id === 4 || id === 13)) {
     const {state,type} = enemy.userData;
-    if (type === 'sentinel') return ['jump','Sentinel','When its petals open, jump the bolt and close in.'];
-    if (state === 'windup' || state === 'lunge') return ['jump','Dodge the crook','Press ' + jump + ' to jump over the lunge.'];
+    if (type === 'sentinel') return ['parry','Sentinel','Face the bolt and press ' + parry + ' just before impact to send it back.'];
+    if (state === 'windup' || state === 'lunge') return ['parry','Parry the crook','Press ' + parry + ' just before the lunge hits, or jump clear.'];
     if (state === 'recovery') return ['slash','Counter now','Face the Walker and press ' + strike + ' within sword reach.'];
     if (x < enemy.position.x+1) return ['slash','Ash Walker','Jump the lunge, then press ' + strike + ' to slash.'];
   }
@@ -262,8 +282,8 @@ function instruction(id, p, hero, gap, enemy, seal, waiting, passage, done, safe
 }
 
 let lastTitle, lastBody, glowing;
-export function teach(id, progress, hero, gap, enemy, seal, waiting, passage, complete, safeJump) {
-  const cue = hints && instruction(id,progress,hero,gap,enemy,seal,waiting,passage,complete,safeJump);
+export function teach(id, progress, hero, gap, enemy, seal, waiting, passage, complete, safeJump, sword, inChapel) {
+  const cue = hints && instruction(id,progress,hero,gap,enemy,seal,waiting,passage,complete,safeJump,sword,inChapel);
   const [action,title,body] = cue || [];
   if (title === lastTitle && body === lastBody) return;
   lastTitle = title;

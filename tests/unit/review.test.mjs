@@ -67,7 +67,7 @@ test('checkpoint progression agrees with visits, rewards, gates and victory', ()
     s=>s.progress.visited[8]=1, s=>s.progress.liftOpen=false, s=>s.progress.echoStep=false,
     s=>s.progress.memory=false, s=>s.progress.bossDefeated=false, s=>s.roomSealBroken[20]=false,
     s=>s.progress.bellFound=false, s=>s.progress.bellRung=false, s=>s.hero.maxHp++, s=>s.hero.hp=-1,
-    s=>s.progress.optionalRewards=bits(3), s=>s.progress.visited[23]=false, s=>s.roomSealBroken[0]=true
+    s=>s.progress.thornMantle=true, s=>s.progress.thornMantle='yes', s=>s.progress.optionalRewards=bits(3), s=>s.progress.visited[23]=false, s=>s.roomSealBroken[0]=true
   ]) {
     const damaged=structuredClone(won);
     change(damaged);

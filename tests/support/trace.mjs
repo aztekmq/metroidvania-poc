@@ -1,4 +1,4 @@
-const keys = new Set(['Enter', ' ', 'a', 'd', 'w', 's', 'm', 'j', 'l', 'e', 'Shift', 'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown']);
+const keys = new Set(['Enter', ' ', 'a', 'd', 'w', 's', 'm', 'j', 'k', 'l', 'e', 'Shift', 'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown']);
 const rules = new Set(['campaign-complete', 'gap-crossing', 'attack-hit', 'movement', 'safe-respawn', 'invariants']);
 const maxTicks = 36000;
 

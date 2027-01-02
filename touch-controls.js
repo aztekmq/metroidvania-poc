@@ -1,11 +1,12 @@
 // Send edge-triggered actions to the same handler as the keyboard. Keep held
 // directions separate so releasing a finger never releases a physical key.
-const bindings = {left:'a', right:'d', jump:' ', slash:'j', dash:'l'};
-const passages = {w:'↑ Ascend', s:'↓ Descend', e:'↑ Use lift'};
+const bindings = {left:'a', right:'d', jump:' ', slash:'j', parry:'k', dash:'l'};
+const passages = {w:'↑ Ascend', s:'↓ Descend', e:'↑ Use lift', chapel:'Enter chapel', leave:'Exit chapel'};
 
 export function bindTouchControls(press) {
   const controls = document.querySelector('#touch-controls');
   const passage = controls.querySelector('.touch-passage');
+  const parry = controls.querySelector('[data-control="parry"]');
   const move = controls.querySelector('.touch-move');
   const leftButton = move.querySelector('[data-control="left"]');
   const rightButton = move.querySelector('[data-control="right"]');
@@ -27,7 +28,7 @@ export function bindTouchControls(press) {
   function activate(button, id) {
     fingers.set(id, button);
     updateButtons();
-    if (button) press(button === passage ? available : bindings[button.dataset.control]);
+    if (button) press(button === passage ? (available==='chapel'||available==='leave' ? 'e' : available) : bindings[button.dataset.control]);
   }
 
   controls.addEventListener('pointerdown', event => {
@@ -64,7 +65,8 @@ export function bindTouchControls(press) {
       fingers.clear();
       updateButtons();
     },
-    show(visible, route) {
+    show(visible, route, recovering=false) {
+      parry.classList.toggle('recovering',recovering);
       if (controls.hidden !== !visible) controls.hidden = !visible;
       if (available === route) return;
       available = route;

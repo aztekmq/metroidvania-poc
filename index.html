@@ -25,8 +25,8 @@
           <button id="start-button" class="primary-button">Begin descent <span>→</span></button>
           <button id="continue-button" class="secondary-button hidden">Continue descent <span>↗</span></button>
           <button id="depth-button" class="secondary-button hidden">Developer depth test <span>↗</span></button>
-          <p class="touch-hint">Hold an arrow to move. Tap Jump, Slash or Dash.<span>Turn your phone sideways for a wider view.</span></p>
-          <div class="controls-hint"><span>WASD / ARROWS</span> move &nbsp;·&nbsp; <span>SPACE</span> jump &nbsp;·&nbsp; <span>J</span> slash &nbsp;·&nbsp; <span>L</span> dash &nbsp;·&nbsp; <span>M</span> map</div>
+          <p class="touch-hint">Hold an arrow to move. Tap Jump, Slash, Parry or Dash.<span>Turn your phone sideways for a wider view.</span></p>
+          <div class="controls-hint"><span>WASD / ARROWS</span> move &nbsp;·&nbsp; <span>SPACE</span> jump &nbsp;·&nbsp; <span>J</span> slash &nbsp;·&nbsp; <span>K</span> parry &nbsp;·&nbsp; <span>L</span> dash &nbsp;·&nbsp; <span>M</span> map</div>
         </div>
       </section>
 
@@ -103,6 +103,10 @@
           <button type="button" class="touch-passage" data-control="passage" hidden></button>
         </div>
         <div class="touch-actions">
+          <button type="button" data-control="parry">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 3 11 4v8q0 8-11 14Q5 23 5 15V7zM16 8l3 7-3 7-3-7z"/></svg>
+            Parry
+          </button>
           <button type="button" data-control="dash">
             <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 12h10M5 20h7M11 6l10 10-10 10m9-20 10 10-10 10"/></svg>
             Dash

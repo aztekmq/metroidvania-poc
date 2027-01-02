@@ -1,3 +1,4 @@
+import {loadLandmarks, placeLandmarks} from './landmarks.js';
 import {BELL_X} from './traversal.js';
 import * as THREE from 'three';
 import {crops, landscape} from './environment-art.js';
@@ -9,6 +10,7 @@ const tileWidth = 12;
 const relics = new Set(['pillar','lamp','banner','gate']);
 
 export async function loadScenery() {
+  loadLandmarks();
   const loader = new THREE.TextureLoader();
   await Promise.all(['stonework','relics'].map(async sheet => {
     const map = await loader.loadAsync(landscape(sheet));
@@ -111,7 +113,7 @@ export function gateAt(x, open) {
   return root;
 }
 
-export function dressRoom(parent, room, drained) {
+export function dressRoom(parent, room, drained, progress) {
   const variant = room.id % 6;
   const tone = [0xa5bdc7,0xc4b8bf,0x92b4af,0xc6aea6][Math.floor(room.id/6)];
   background.style.backgroundImage = 'url("' + landscape(room.theme) + '")';
@@ -134,6 +136,7 @@ export function dressRoom(parent, room, drained) {
     const light = glow(lamp,0xff952d,2.45,-height*.725,.8,-1);
     parent.userData.lights.push({lamp,light,side});
   }
+  placeLandmarks(parent,room,progress,paint,glow);
   if (room.bell) {
     const bell = paint(parent,'bell',BELL_X,6.6,{height:2.95,z:0});
     bell.userData.light = glow(bell,0xffbe57,3.4,-.7,.25);
@@ -148,7 +151,8 @@ export function dressRoom(parent, room, drained) {
 }
 
 export function animateScenery(parent, camera, time) {
-  const {zoom,lights,reservoir} = parent.userData;
+  const {zoom,lights,reservoir,machinery} = parent.userData;
+  for (const {mesh,speed} of machinery) mesh.rotation.z = time*speed;
   background.style.transform = 'translate(' + (-camera.position.x*.28) + '%,0) scale(' + zoom + ')';
   for (const {lamp,light,side} of lights) {
     lamp.rotation.z = .032*Math.sin(time*1.4+side);

@@ -15,6 +15,8 @@ export function validCheckpoint(save, rooms, designs) {
   const bits = list => Array.isArray(list) && list.length === rooms.length && list.every(bit => typeof bit === 'boolean');
   if (!p || !bits(seals) || !arrays.every(key=>bits(p[key])) ||
       !flags.every(key=>typeof p[key] === 'boolean') || !p.visited[0] || !p.visited[save.roomIndex]) return false;
+  // The Thorn Mantle was added after version 2 shipped.
+  if ('thornMantle' in p && (typeof p.thornMantle !== 'boolean' || (p.thornMantle && !p.brokenWalls[4]))) return false;
   if (p.shards !== count(p.collectedShards) ||
       p.echoStep !== p.bellFound || p.liftOpen !== p.bellRung || p.memory !== p.bellRung ||
       (p.echoStep && !seals[17]) || (p.bellRung && !(p.echoStep && p.visited[8])) ||
@@ -52,6 +54,7 @@ export function preservesProgress(next, previous) {
   if (!previous) return true;
   const retains = (a,b) => b.every((bit,i)=>!bit || a[i]);
   return next.campaignId === previous.campaignId && (!previous.depthComplete || next.depthComplete) &&
+    (!previous.progress.thornMantle || next.progress.thornMantle) &&
     retains(next.roomSealBroken,previous.roomSealBroken) &&
     flags.every(key=>!previous.progress[key] || next.progress[key]) &&
     arrays.every(key=>retains(next.progress[key],previous.progress[key]));
