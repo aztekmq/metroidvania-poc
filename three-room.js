@@ -1,5 +1,8 @@
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 import {GLTFLoader} from 'https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import {openGuide, closeGuide, teach, learningGap} from './guide.js';
+import {effect, scoreMode} from './audio.js';
+import {showVision, inVision} from './visions.js';
 import {bindTouchControls} from './touch-controls.js';
 import {pilgrimPose} from './character-art.js';
 import {createCharacter, loadCharacterArt, setPose} from './character-mesh.js';
@@ -111,30 +114,30 @@ const CAMPAIGN_ROOMS = [
 // room identity is carried by collision, traversal, hazards and secrets, not
 // only by a different background material.
 const ROOM_DESIGNS = [
-  {platforms: [{left:-7.4,right:-4.1,y:1.15},{left:-2.4,right:.4,y:1.65}], hazards:[{left:4.2,right:6.3,kind:'cold water'}], story:'A drowned wake beneath the first flood marker.'},
-  {platforms: [{left:-6.8,right:-3.8,y:1.35},{left:-1.8,right:1.2,y:2.05},{left:3.2,right:6.2,y:1.15}], moving:[{left:-.2,right:2.0,y:2.75,amplitude:1.35,speed:.8,phase:1.1}], hazards:[{left:6.6,right:8.1,kind:'sluice teeth'}], story:'Silt gates pulse with a route above the waterline.'},
-  {platforms: [{left:-6.9,right:-4.2,y:1.2},{left:-2.6,right:.2,y:2.05},{left:2.2,right:5.3,y:1.25}], breakable:{x:6.5,y:1.25,width:1.15,optionalReward:'floodline rune'}, story:'A sealed memory vault hides a route behind cracked masonry.'},
-  {platforms: [{left:-7.6,right:-5.0,y:1.7},{left:-3.9,right:-1.1,y:1.1},{left:1.0,right:3.8,y:2.45},{left:5.0,right:7.4,y:1.2}], collapse:[{left:1.0,right:3.8,y:2.45,collapseDelay:.65}], hazards:[{left:-.7,right:.2,kind:'steam vent'}], story:'The broken pump still remembers its pressure cycle.'},
-  {platforms: [{left:-7.1,right:-4.5,y:1.05},{left:-3.2,right:-.5,y:1.85},{left:.8,right:3.3,y:1.2},{left:4.4,right:7.2,y:2.2}], breakable:{x:-7.9,y:1.5,width:.7,optionalReward:'moss reliquary'}, hazards:[{left:3.5,right:4.1,kind:'thorn water'}], story:'Moss has swallowed a side chapel and its hidden reliquary.'},
-  {platforms: [{left:-6.8,right:-4.1,y:1.3},{left:-2.8,right:.1,y:2.0},{left:1.8,right:4.5,y:1.15},{left:5.2,right:7.8,y:2.25}], hazards:[{left:-1.1,right:-.3,kind:'flood surge'}], story:'The submerged gate is the first passage that demands a blade.'},
-  {platforms: [{left:-7.2,right:-4.2,y:1.1},{left:-2.5,right:.4,y:1.8},{left:2.0,right:4.8,y:1.15},{left:5.5,right:7.6,y:2.1}], moving:[{left:-.5,right:1.6,y:2.8,amplitude:1.1,speed:.55,phase:2.2}], story:'The Choir begins as a vestibule of drowned votive lamps.'},
-  {platforms: [{left:-7.6,right:-5.0,y:1.6},{left:-4.0,right:-1.3,y:2.3},{left:.1,right:2.8,y:1.15},{left:3.8,right:7.2,y:2.0}], collapse:[{left:-4.0,right:-1.3,y:2.3,collapseDelay:.5}], hazards:[{left:2.9,right:3.6,kind:'falling masonry'}], story:'The nave forces a choice between a high aisle and a safe floor.'},
-  {platforms: [{left:-7.2,right:-4.8,y:1.25},{left:-2.7,right:-.1,y:2.05},{left:1.75,right:5.15,y:1.78},{left:5.7,right:7.7,y:1.25}], hazards:[{left:-4.1,right:-3.3,kind:'bell resonance'}], story:'A cracked bell waits above the Gallery, out of reach until Echo Step.'},
-  {platforms: [{left:-7.3,right:-4.5,y:1.15},{left:-3.4,right:-.8,y:2.35},{left:.1,right:2.3,y:1.3},{left:3.2,right:6.5,y:2.0}], moving:[{left:-1.2,right:1.0,y:3.05,amplitude:1.05,speed:.7,phase:.4}], story:'The balcony route makes the bell a physical return objective.'},
-  {platforms: [{left:-7.2,right:-4.8,y:1.35},{left:-3.5,right:-.5,y:1.9},{left:.9,right:3.3,y:1.15},{left:4.3,right:7.3,y:2.4}], breakable:{x:-7.9,y:1.2,width:.75,optionalReward:'choir sigil'}, hazards:[{left:3.4,right:4.1,kind:'hanging bell'}], story:'The Reliquary rewards the player who returns after the bell changes.'},
-  {platforms: [{left:-7.3,right:-4.4,y:1.0},{left:-2.9,right:-.2,y:2.1},{left:1.0,right:3.7,y:1.15},{left:4.7,right:7.8,y:2.2}], collapse:[{left:4.7,right:7.8,y:2.2,collapseDelay:.7}], hazards:[{left:-.4,right:.4,kind:'choir drop'}], story:'The East Passage is a deliberate threshold, not a bell deadlock.'},
-  {platforms: [{left:-7.4,right:-4.5,y:1.25},{left:-3.4,right:-.7,y:2.2},{left:.4,right:3.0,y:1.1},{left:4.0,right:7.2,y:1.85}], hazards:[{left:3.1,right:4.0,kind:'reservoir runoff'}], story:'The intake reveals the machinery beneath Black Reservoir.'},
-  {platforms: [{left:-7.2,right:-4.2,y:1.1},{left:-3.2,right:-.6,y:2.0},{left:.4,right:2.8,y:2.85},{left:4.0,right:7.4,y:1.25}], moving:[{left:.4,right:2.6,y:2.85,amplitude:1.25,speed:.65,phase:1.6}], story:'A turbine hall turns its upper walkway in a slow mechanical orbit.'},
-  {platforms: [{left:-7.4,right:-5.0,y:1.7},{left:-4.1,right:-1.5,y:1.0},{left:-.4,right:2.4,y:2.25},{left:3.3,right:7.3,y:1.2}], collapse:[{left:-7.4,right:-5.0,y:1.7,collapseDelay:.55}], hazards:[{left:2.5,right:3.25,kind:'pressure jet'}], story:'Pumpworks alternates safe stone with vents that punish autopilot.'},
-  {platforms: [{left:-7.2,right:-4.2,y:1.2},{left:-3.5,right:-.4,y:2.45},{left:.6,right:3.0,y:1.25},{left:4.0,right:7.5,y:2.0}], moving:[{left:-3.5,right:-.5,y:2.45,amplitude:1.15,speed:.5,phase:.9}], hazards:[{left:-.3,right:.5,kind:'black water'}], story:'Flooded steps descend toward the exposed clapper.'},
-  {platforms: [{left:-7.4,right:-5.0,y:1.1},{left:-4.1,right:-1.3,y:1.9},{left:.1,right:2.7,y:1.2},{left:3.5,right:7.3,y:2.25}], breakable:{x:-7.8,y:1.35,width:.7,optionalReward:'clapper cache'}, hazards:[{left:2.8,right:3.5,kind:'echo current'}], story:'The clapper alcove is an optional return chamber with a clear reward.'},
-  {platforms: [{left:-7.3,right:-4.5,y:1.4},{left:-3.3,right:-.5,y:2.2},{left:.8,right:3.0,y:1.1},{left:4.0,right:7.4,y:2.0}], collapse:[{left:4.0,right:7.4,y:2.0,collapseDelay:.6}], hazards:[{left:-.4,right:.45,kind:'sluice impact'}], story:'The Reservoir Sluice is the final water gate and the Echo Step threshold.'},
-  {platforms: [{left:-7.5,right:-4.7,y:1.15},{left:-3.5,right:-.8,y:2.35},{left:.2,right:2.8,y:1.25},{left:3.8,right:7.5,y:2.1}], moving:[{left:-3.0,right:-.9,y:2.35,amplitude:1.25,speed:.6,phase:1.4}], hazards:[{left:2.9,right:3.7,kind:'sunken mist'}], story:'The Antechamber drops the player into the tribunal route.'},
-  {platforms: [{left:-7.4,right:-4.8,y:1.35},{left:-3.7,right:-.9,y:2.2},{left:.2,right:2.6,y:1.1},{left:3.7,right:7.3,y:2.5}], breakable:{x:-7.8,y:1.3,width:.75,optionalReward:'tribunal witness'}, collapse:[{left:3.7,right:7.3,y:2.5,collapseDelay:.8}], story:'The Tribunal hides testimony behind a destructible stone witness wall.'},
-  {platforms: [{left:-7.2,right:-4.3,y:1.1},{left:-3.2,right:-.4,y:2.0},{left:.6,right:3.0,y:1.2},{left:4.0,right:7.4,y:2.2}], hazards:[{left:-.5,right:.35,kind:'ritual flame'}], story:'A monumental seal chamber turns the route into a final combat approach.'},
-  {platforms: [{left:-7.5,right:-4.7,y:1.4},{left:-3.6,right:-.6,y:2.1},{left:.2,right:3.2,y:1.2},{left:4.0,right:7.4,y:2.0}], moving:[{left:.2,right:2.7,y:2.85,amplitude:1.0,speed:.45,phase:2.8}], hazards:[{left:-.5,right:.4,kind:'warden tide'}], story:'The Warden arena is a wide combat room with a moving safe lane.'},
-  {platforms: [{left:-7.2,right:-4.4,y:1.2},{left:-3.1,right:-.2,y:2.3},{left:.8,right:3.5,y:1.15},{left:4.4,right:7.5,y:2.15}], collapse:[{left:-3.1,right:-.2,y:2.3,collapseDelay:.55}], hazards:[{left:3.6,right:4.3,kind:'memory ash'}], story:'The crypt is a quiet post-boss climb through recovered memories.'},
-  {platforms: [{left:-7.3,right:-4.8,y:1.15},{left:-3.6,right:-.8,y:2.25},{left:.3,right:2.8,y:1.25},{left:4.0,right:7.4,y:2.1}], breakable:{x:6.7,y:1.2,width:.85,optionalReward:'warden sigil'}, hazards:[{left:-.6,right:.35,kind:'last tide'}], story:'The Dawn Lift preserves one final hidden witness before escape.'}
+  {platforms: [{left:-7.4,right:-4.1,y:1.15},{left:-2.4,right:.4,y:1.65}], hazards:[{left:4.2,right:6.3,kind:'cold water'}], story:'The broken causeway leads east. Gold dust traces a safe arc over the water.'},
+  {platforms: [{left:-6.8,right:-3.8,y:1.35},{left:-1.8,right:1.2,y:2.05},{left:3.2,right:6.2,y:1.15}], moving:[{left:-.2,right:2.0,y:2.75,amplitude:1.35,speed:.8,phase:1.1}], hazards:[{left:6.6,right:8.1,kind:'sluice teeth'}], story:'Red teeth guard the far bank. Dash just before they touch your boots.'},
+  {platforms: [{left:-6.9,right:-4.2,y:1.2},{left:-2.6,right:.2,y:2.05},{left:2.2,right:5.3,y:1.25}], breakable:{x:6.5,y:1.25,width:1.15,optionalReward:'floodline rune'}, story:'There is a glint behind the stone suspended over the pit.'},
+  {platforms: [{left:-7.6,right:-5.0,y:1.7},{left:-3.9,right:-1.1,y:1.1},{left:1.0,right:3.8,y:2.45},{left:5.0,right:7.4,y:1.2}], collapse:[{left:1.0,right:3.8,y:2.45,collapseDelay:.65}], hazards:[{left:-.7,right:.2,kind:'steam vent'}], story:'Some ledges still bear the scars of the flood. Cross them quickly.'},
+  {platforms: [{left:-7.1,right:-4.5,y:1.05},{left:-3.2,right:-.5,y:1.85},{left:.8,right:3.3,y:1.2},{left:4.4,right:7.2,y:2.2}], breakable:{x:-7.9,y:1.5,width:.7,optionalReward:'moss reliquary'}, hazards:[{left:3.5,right:4.1,kind:'thorn water'}], story:'A hollow knock echoes from the wall by the west entrance.'},
+  {platforms: [{left:-6.8,right:-4.1,y:1.3},{left:-2.8,right:.1,y:2.0},{left:1.8,right:4.5,y:1.15},{left:5.2,right:7.8,y:2.25}], hazards:[{left:-1.1,right:-.3,kind:'flood surge'}], story:'The gold disc holds back the water. Two blows will break it.'},
+  {platforms: [{left:-7.2,right:-4.2,y:1.1},{left:-2.5,right:.4,y:1.8},{left:2.0,right:4.8,y:1.15},{left:5.5,right:7.6,y:2.1}], moving:[{left:-.5,right:1.6,y:2.8,amplitude:1.1,speed:.55,phase:2.2}], story:'The votive lamps mark the path to the gallery.'},
+  {platforms: [{left:-7.6,right:-5.0,y:1.6},{left:-4.0,right:-1.3,y:2.3},{left:.1,right:2.8,y:1.15},{left:3.8,right:7.2,y:2.0}], collapse:[{left:-4.0,right:-1.3,y:2.3,collapseDelay:.5}], hazards:[{left:2.9,right:3.6,kind:'falling masonry'}], story:'Look up at the edges of the nave for a passage to the balcony.'},
+  {platforms: [{left:-7.2,right:-4.8,y:1.25},{left:-2.7,right:-.1,y:2.05},{left:1.75,right:5.15,y:1.78},{left:5.7,right:7.7,y:1.25}], hazards:[{left:-4.1,right:-3.3,kind:'bell resonance'}], story:'The old bell hangs high above the east balcony.'},
+  {platforms: [{left:-7.3,right:-4.5,y:1.15},{left:-3.4,right:-.8,y:2.35},{left:.1,right:2.3,y:1.3},{left:3.2,right:6.5,y:2.0}], moving:[{left:-1.2,right:1.0,y:3.05,amplitude:1.05,speed:.7,phase:.4}], story:'A high passage leads back to the nave.'},
+  {platforms: [{left:-7.2,right:-4.8,y:1.35},{left:-3.5,right:-.5,y:1.9},{left:.9,right:3.3,y:1.15},{left:4.3,right:7.3,y:2.4}], breakable:{x:-7.9,y:1.2,width:.75,optionalReward:'choir sigil'}, hazards:[{left:3.4,right:4.1,kind:'hanging bell'}], story:'A memory glows below the moving platform.'},
+  {platforms: [{left:-7.3,right:-4.4,y:1.0},{left:-2.9,right:-.2,y:2.1},{left:1.0,right:3.7,y:1.15},{left:4.7,right:7.8,y:2.2}], collapse:[{left:4.7,right:7.8,y:2.2,collapseDelay:.7}], hazards:[{left:-.4,right:.4,kind:'choir drop'}], story:'The clapper was swept east with the water. The seal guards the reservoir.'},
+  {platforms: [{left:-7.4,right:-4.5,y:1.25},{left:-3.4,right:-.7,y:2.2},{left:.4,right:3.0,y:1.1},{left:4.0,right:7.2,y:1.85}], hazards:[{left:3.1,right:4.0,kind:'reservoir runoff'}], story:'The pumps still draw water from the city.'},
+  {platforms: [{left:-7.2,right:-4.2,y:1.1},{left:-3.2,right:-.6,y:2.0},{left:.4,right:2.8,y:2.85},{left:4.0,right:7.4,y:1.25}], moving:[{left:.4,right:2.6,y:2.85,amplitude:1.25,speed:.65,phase:1.6}], story:'Watch the Sentinel open its petals before it fires.'},
+  {platforms: [{left:-7.4,right:-5.0,y:1.7},{left:-4.1,right:-1.5,y:1.0},{left:-.4,right:2.4,y:2.25},{left:3.3,right:7.3,y:1.2}], collapse:[{left:-7.4,right:-5.0,y:1.7,collapseDelay:.55}], hazards:[{left:2.5,right:3.25,kind:'pressure jet'}], story:'The upper route leads to the alcove.'},
+  {platforms: [{left:-7.2,right:-4.2,y:1.2},{left:-3.5,right:-.4,y:2.45},{left:.6,right:3.0,y:1.25},{left:4.0,right:7.5,y:2.0}], moving:[{left:-3.5,right:-.5,y:2.45,amplitude:1.15,speed:.5,phase:.9}], hazards:[{left:-.3,right:.5,kind:'black water'}], story:'Look for crumbling edges and the surge below.'},
+  {platforms: [{left:-7.4,right:-5.0,y:1.1},{left:-4.1,right:-1.3,y:1.9},{left:.1,right:2.7,y:1.2},{left:3.5,right:7.3,y:2.25}], breakable:{x:-7.8,y:1.35,width:.7,optionalReward:'clapper cache'}, hazards:[{left:2.8,right:3.5,kind:'echo current'}], story:'The empty socket bears a trail of gold leading east.'},
+  {platforms: [{left:-7.3,right:-4.5,y:1.4},{left:-3.3,right:-.5,y:2.2},{left:.8,right:3.0,y:1.1},{left:4.0,right:7.4,y:2.0}], collapse:[{left:4.0,right:7.4,y:2.0,collapseDelay:.6}], hazards:[{left:-.4,right:.45,kind:'sluice impact'}], story:'The clapper lies behind the pump seal.'},
+  {platforms: [{left:-7.5,right:-4.7,y:1.15},{left:-3.5,right:-.8,y:2.35},{left:.2,right:2.8,y:1.25},{left:3.8,right:7.5,y:2.1}], moving:[{left:-3.0,right:-.9,y:2.35,amplitude:1.25,speed:.6,phase:1.4}], hazards:[{left:2.9,right:3.7,kind:'sunken mist'}], story:'The high passage leads to the last seal.'},
+  {platforms: [{left:-7.4,right:-4.8,y:1.35},{left:-3.7,right:-.9,y:2.2},{left:.2,right:2.6,y:1.1},{left:3.7,right:7.3,y:2.5}], breakable:{x:-7.8,y:1.3,width:.75,optionalReward:'tribunal witness'}, collapse:[{left:3.7,right:7.3,y:2.5,collapseDelay:.8}], story:'The witnesses left a relic behind stone in the west wall.'},
+  {platforms: [{left:-7.2,right:-4.3,y:1.1},{left:-3.2,right:-.4,y:2.0},{left:.6,right:3.0,y:1.2},{left:4.0,right:7.4,y:2.2}], hazards:[{left:-.5,right:.35,kind:'ritual flame'}], story:'Beyond the last seal lies the Warden’s chamber.'},
+  {platforms: [{left:-7.5,right:-4.7,y:1.4},{left:-3.6,right:-.6,y:2.1},{left:.2,right:3.2,y:1.2},{left:4.0,right:7.4,y:2.0}], moving:[{left:.2,right:2.7,y:2.85,amplitude:1.0,speed:.45,phase:2.8}], hazards:[{left:-.5,right:.4,kind:'warden tide'}], story:'The tide leaves the Warden exposed after each attack.'},
+  {platforms: [{left:-7.2,right:-4.4,y:1.2},{left:-3.1,right:-.2,y:2.3},{left:.8,right:3.5,y:1.15},{left:4.4,right:7.5,y:2.15}], collapse:[{left:-3.1,right:-.2,y:2.3,collapseDelay:.55}], hazards:[{left:3.6,right:4.3,kind:'memory ash'}], story:'The stolen names are carved into the walls. Daylight shines to the east.'},
+  {platforms: [{left:-7.3,right:-4.8,y:1.15},{left:-3.6,right:-.8,y:2.25},{left:.3,right:2.8,y:1.25},{left:4.0,right:7.4,y:2.1}], breakable:{x:6.7,y:1.2,width:.85,optionalReward:'warden sigil'}, hazards:[{left:-.6,right:.35,kind:'last tide'}], story:'A final relic waits behind the cracked stone near the lift.'}
 ];
 // The floor is not a guaranteed route. These authored chasms force the player
 // to use the jump/dash verbs in otherwise open rooms instead of holding D.
@@ -185,7 +188,7 @@ function availablePassage() {
 }
 
 function updateTouchControls() {
-  touchPad?.show(!depthMapOpen && !victoryOverlayOpen, availablePassage());
+  touchPad?.show(!depthMapOpen && !victoryOverlayOpen && !inVision(), availablePassage());
 }
 
 const heroState = {x: -1.2, y: 0, vx: 0, vy: 0, grounded: true, onBalcony: false, platformY: 0, jumpsUsed: 0, face: 1, dash: 0, dashInvuln: 0, dashCooldown: 0, attack: 0, attackCooldown: 0, hitCooldown: 0, maxHp: 3, hp: 3, jumpPhase: 'idle'};
@@ -697,33 +700,50 @@ function updateBellVisual(dt) {
   }
 }
 
-function updateDepthMap() {
-  const map = document.querySelector('#depth-map');
-  if (!map) return;
-  const room = currentRoom();
-  map.querySelector('[data-map-room]')?.replaceChildren(document.createTextNode(`${room.region} / ${room.name}`));
-  map.querySelector('[data-map-progress]')?.replaceChildren(document.createTextNode(`${labProgress.shards}/3 MEMORY / ${labProgress.echoStep ? 'ECHO STEP' : 'UNKNOWN RELIC'} / ${labProgress.bellRung ? 'BELL RUNG' : 'BELL SILENT'}`));
-  const goal = map.querySelector('[data-map-goal]');
-  if (room.boss && !labProgress.bossDefeated) goal.textContent = 'Dodge the tide, then slash when the Warden is exposed.';
-  else if (labProgress.bossDefeated) goal.textContent = 'Head right through the crypt to the Dawn Lift.';
-  else if (room.sealed && !roomSealBroken[roomIndex]) goal.textContent = 'Slash the golden seal twice to open the passage.';
-  else if (roomIndex === 17 && !labProgress.echoStep) goal.textContent = 'Pick up the clapper beside the broken seal.';
-  else if (!labProgress.echoStep) goal.textContent = 'Head right to the Reservoir Sluice. Look for a passage at each room’s edge.';
-  else if (!labProgress.bellRung) goal.textContent = 'Return to the Choir Gallery. Tap Jump again in the air to land beneath the bell.';
-  else if (roomIndex === 8) goal.textContent = 'Walk to the arch on the right and tap Use lift.';
-  else goal.textContent = 'Head to the Sunken Seal and confront the Warden.';
-  const gatewayRooms = [5, 11, 17, 20];
-  map.querySelector('[data-map-seals]')?.replaceChildren(document.createTextNode(gatewayRooms.map(index => `${index + 1}:${roomSealBroken[index] ? 'OPEN' : 'SEALED'}`).join('  ')));
-  const regionStarts = [0, 6, 12, 18];
-  map.querySelectorAll('[data-map-node]').forEach(node => {
-    const index = Number(node.dataset.mapNode);
-    const labRoom = regionStarts[index] ?? 0;
-    const region = CAMPAIGN_ROOMS[labRoom]?.region;
-    const visited = labProgress.visited.slice(labRoom, labRoom + 6).some(Boolean);
-    node.classList.toggle('current', region === room.region);
-    node.classList.toggle('visited', visited);
-    node.classList.toggle('unknown', !visited);
+function updateScore() {
+  scoreMode(roomIndex === 21 && !labProgress.bossDefeated && !inVision(), depthMapOpen && !inVision());
+}
+
+function setGuide(page) {
+  releaseInputs();
+  depthMapOpen = Boolean(page);
+  if (page) openGuide(page, CAMPAIGN_ROOMS, ROOM_DESIGNS, roomIndex, labProgress, roomSealBroken, depthComplete, () => setGuide(null));
+  else closeGuide();
+  updateTouchControls();
+  updateScore();
+  clock.getDelta();
+}
+
+function watch(training, replay = false) {
+  if (replay) closeGuide();
+  releaseInputs();
+  showVision(renderer, disposeObject3D, training, () => {
+    clock.getDelta();
+    releaseInputs();
+    if (replay) setGuide('journal');
+    else {
+      updateTouchControls();
+      updateScore();
+    }
   });
+  updateTouchControls();
+  updateScore();
+}
+
+function markJump(parent, gap) {
+  const path = new THREE.Group();
+  const start = gap.left - .87;
+  const mark = glow(path,0xffb84b,1.75,.08,.96,4);
+  mark.scale.y = .45;
+  mark.position.x = start;
+  // Sample the actual running jump parabola (4.2 horizontal, 6.4 launch).
+  for (let i=0; i<=14; i++) {
+    const t = .8*i/14;
+    const point = glow(path,0xffce67,i ? .32 : .6,.13+6.4*t-8*t*t,.98,4);
+    point.position.x = start + 4.2*t;
+  }
+  parent.add(path);
+  parent.userData.jumpPath = path;
 }
 
 function clearRoomEnemies() {
@@ -803,8 +823,8 @@ function resetCampaign() {
   document.querySelector('#depth-map')?.classList.add('hidden');
   document.querySelector('#depth-victory')?.classList.add('hidden');
   if (scene) buildRoom(0);
-  status.textContent = touchPad ? 'HOLD RIGHT TO MOVE   ·   JUMP ACROSS THE GAP' : 'NEW DESCENT // THE FLOODLINE REMEMBERS';
-  updateDepthMap();
+  status.textContent = touchPad ? 'TAP MAP FOR GOALS AND HELP' : 'M   ·   MAP AND JOURNAL     /     F1   ·   HELP';
+  updateScore();
 }
 
 function buildRoom(index) {
@@ -837,6 +857,7 @@ function buildRoom(index) {
     crossed: heroState.x > gap.right
   }));
   addFloor(roomDecor, roomGaps);
+  if (index < 2) markJump(roomDecor,roomGaps[0]);
   const collapsePlatforms = design.collapse || [];
   const permanentPlatforms = (design.platforms || []).filter(platform => !collapsePlatforms.some(collapse =>
     Math.abs(collapse.y - platform.y) < .05 && collapse.left === platform.left && collapse.right === platform.right
@@ -911,7 +932,7 @@ function buildRoom(index) {
   status.textContent = room.sealed && !roomSealBroken[index] ? 'SLASH THE ECHO SEAL TO OPEN THE GATE' : roomLabel;
   document.querySelector('.depth-hud span').textContent = room.region;
   document.querySelector('.depth-hud strong').textContent = room.name.toLowerCase();
-  updateDepthMap();
+  updateScore();
 }
 
 function updateLabHealth() {
@@ -970,6 +991,7 @@ function strikeTrainingEnemy(previous, current) {
   if (!target) return false;
   attackHitTargets.add(target);
   target.userData.hp -= 1;
+  effect(!target.userData.hp && target.userData.kind ? 'break' : 'hit');
   target.userData.hit = .24;
   if (target.userData.kind === 'wall') {
     target.material.color.setHex(0xff8f75);
@@ -997,6 +1019,8 @@ function strikeTrainingEnemy(previous, current) {
     }
     if (target.userData.boss) {
       labProgress.bossDefeated = true;
+      updateScore();
+      effect('bell');
       depthComplete = false;
       projectiles.splice(0).forEach(shot => disposeObject3D(shot.mesh));
       status.textContent = 'WARDEN DEFEATED // MEMORY CRYPT OPEN';
@@ -1021,7 +1045,6 @@ function strikeTrainingEnemy(previous, current) {
       status.textContent = 'PASSAGE REVEALED // ENTER THE SUNKEN GATE';
     }
     saveCampaign();
-    updateDepthMap();
   }
   emitImpactBurst(target.position, target.userData.kind === 'seal' ? palette.gold : target.userData.kind === 'wall' ? palette.pink : palette.cyan);
   heroState.x = THREE.MathUtils.clamp(heroState.x - heroState.face * .08, -8.8, 8.8);
@@ -1035,6 +1058,7 @@ function strikeTrainingEnemy(previous, current) {
 
 function respawnLabHero(reason) {
   deathCount += 1;
+  effect('fall');
   // Stay safe from incoming bolts while waiting for fresh input on the ledge.
   waitingAfterFall = heroState.y < -1.8;
   const warden = enemies.find(foe => foe.userData.boss);
@@ -1145,6 +1169,7 @@ function updateEnemyAI(dt, elapsed) {
           }
           status.textContent = 'TIDE RAIN // MOVE TO A SAFE LANE';
         }
+        effect('warning');
         foe.userData.counterWindow = .72;
         foe.userData.counterPromptDelay = .28;
         foe.userData.counterPrompted = false;
@@ -1183,6 +1208,7 @@ function updateEnemyAI(dt, elapsed) {
         if (foe.userData.stateTime <= 0) {
           const orb = new THREE.Mesh(new THREE.SphereGeometry(.11, 8, 8), material(palette.gold, palette.gold, 1.4));
           orb.position.set(foe.position.x, foe.position.y + .88, .1);
+          effect('bolt');
           addBolt(orb);
           projectiles.push({mesh: orb, vx: Math.sign(dx) * 3.2, vy: 0, gravity: 0, life: 3, spawnId: foe.userData.spawnId});
           foe.userData.state = 'recovery'; foe.userData.stateTime = .5; foe.userData.cooldown = 1.8;
@@ -1339,7 +1365,7 @@ async function setup() {
       ...(manualTicks && {
         step(count = 1) {
           if (!Number.isInteger(count) || count < 0 || count > 36000) throw new RangeError('Invalid tick count');
-          for (let i = 0; i < count && !depthMapOpen && !victoryOverlayOpen && !root.classList.contains('hidden'); i++) simulateTick();
+          for (let i = 0; i < count && !depthMapOpen && !victoryOverlayOpen && !inVision() && !root.classList.contains('hidden'); i++) simulateTick();
           return window.__prompt03Metrics;
         },
         // Targeted trials share a page but never inherit inputs, cooldowns or progression.
@@ -1401,24 +1427,22 @@ async function setup() {
   window.addEventListener('keydown', event => {
     if (root.classList.contains('hidden')) return;
     const key = event.key.toLowerCase();
-    if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'm', 'e', '`'].includes(key)) event.preventDefault();
+    if (['escape', 'f1', '?', 'i', ' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'm', 'e', '`'].includes(key)) event.preventDefault();
     if (event.repeat && (!keys.has(key) || [' ', 'j', 'l', 'shift', 'm'].includes(key))) return;
     press(key,true);
   });
   function press(key, keyboard = false) {
     if (victoryOverlayOpen || root.classList.contains('hidden')) return;
-    if (key === 'm') {
-      depthMapOpen = !depthMapOpen;
-      releaseInputs();
-      document.querySelector('#depth-map').classList.toggle('hidden', !depthMapOpen);
-      updateDepthMap();
-      updateTouchControls();
+    if (inVision()) return;
+    if (['m','escape','i','f1','?'].includes(key)) {
+      setGuide(key === 'i' ? 'journal' : key === 'f1' || key === '?' ? 'about' : 'map');
       return;
     }
     if (key === '`') { document.querySelector('#depth-debug')?.classList.toggle('hidden'); return; }
     if (depthMapOpen) return;
-    if ([' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'e'].includes(key)) waitingAfterFall = false;
+    if (['escape', 'f1', '?', 'i', ' ', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'j', 'l', 'shift', 'e'].includes(key)) waitingAfterFall = false;
     if (key === 'e' && availablePassage() === 'e') {
+      effect('bell');
       moveToRoom(20, -8.3, 'BELL LIFT // RISING TO THE SUNKEN SEAL');
       return;
     }
@@ -1437,6 +1461,7 @@ async function setup() {
     }
     if (key === 'j' && heroState.attackCooldown <= 0 && hurtTimer <= 0 && heroState.dash <= 0 && heroState.dashInvuln <= 0) {
       attackCount += 1;
+      effect('slash');
       heroState.attack = .42;
       attackElapsed = 0;
       attackTrail.userData.reach = 0;
@@ -1448,10 +1473,11 @@ async function setup() {
       attackPulse = .55;
     }
     if (key === ' ' || key === 'w' || key === 'arrowup') {
-      if (heroState.grounded) { heroState.vy = 6.4; heroState.grounded = false; heroState.onBalcony = false; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Takeoff'; jumpPulse = 1; }
-      else if (labProgress.echoStep && heroState.jumpsUsed < 1) { heroState.vy = 6.4; heroState.jumpsUsed = 1; heroState.jumpPhase = 'Takeoff'; status.textContent = 'ECHO STEP // SECOND JUMP'; }
+      if (heroState.grounded) { effect('jump'); heroState.vy = 6.4; heroState.grounded = false; heroState.onBalcony = false; heroState.jumpsUsed = 0; heroState.jumpPhase = 'Takeoff'; jumpPulse = 1; }
+      else if (labProgress.echoStep && heroState.jumpsUsed < 1) { effect('echo'); heroState.vy = 6.4; heroState.jumpsUsed = 1; heroState.jumpPhase = 'Takeoff'; status.textContent = 'ECHO STEP // SECOND JUMP'; }
     }
     if ((key === 'l' || key === 'shift') && heroState.dash <= 0 && heroState.dashCooldown <= 0) {
+      effect('dash');
       heroState.dash = .18;
       heroState.dashInvuln = .24;
       heroState.dashCooldown = 1.05;
@@ -1459,6 +1485,9 @@ async function setup() {
     }
     if (keyboard) keys.add(key);
   }
+  document.querySelector('#guide-open').onclick = () => press('m');
+  document.querySelector('#replay-intro').onclick = () => watch(false,true);
+  document.querySelector('#replay-step').onclick = () => watch(true,true);
   if (document.documentElement.classList.contains('touch-device')) {
     touchPad = bindTouchControls(press);
     updateTouchControls();
@@ -1468,7 +1497,7 @@ async function setup() {
   window.addEventListener('pagehide', releaseInputs);
   document.addEventListener('visibilitychange', () => {
     releaseInputs();
-    if (document.hidden && touchPad && !depthMapOpen && !victoryOverlayOpen && !root.classList.contains('hidden')) press('m');
+    if (document.hidden && touchPad && !depthMapOpen && !victoryOverlayOpen && !inVision() && !root.classList.contains('hidden')) press('m');
     clock.getDelta();
   });
   status.textContent = `A/D OR ARROWS MOVE • SPACE JUMP • J STRIKE • L DASH • ${pilgrimAssetStatus} • ${simCore.backend}`;
@@ -1477,6 +1506,9 @@ async function setup() {
   function publishState() {
     updateCharacterArt();
     updateTouchControls();
+    teach(roomIndex,labProgress,heroState,roomGaps[0],enemies[0],roomSeal,waitingAfterFall,availablePassage(),depthComplete);
+    const path = roomDecor.userData.jumpPath;
+    if (path) path.visible = learningGap(roomIndex,labProgress) && heroState.x < roomGaps[0].right;
     const gripPoint = new THREE.Vector3();
     const bladePoint = new THREE.Vector3();
     hero.userData.sockets?.grip?.getWorldPosition(gripPoint);
@@ -1541,6 +1573,10 @@ async function setup() {
   function simulateTick() {
     const dt = FIXED_DT;
     const elapsed = simulationTime;
+    const beforeX = heroState.x;
+    const beforeRoom = roomIndex;
+    const beforeHealth = heroState.hp;
+    const inAir = !heroState.grounded;
     const parts = hero.userData.parts;
     const axis = (keys.has('d') || keys.has('arrowright') || touchPad?.right ? 1 : 0)
       - (keys.has('a') || keys.has('arrowleft') || touchPad?.left ? 1 : 0);
@@ -1585,6 +1621,7 @@ async function setup() {
           victoryOverlayOpen = true;
           releaseInputs();
           document.querySelector('#depth-victory')?.classList.remove('hidden');
+          effect('bell');
           status.textContent = 'VANTA DEPTH COMPLETE // MEMORY RESTORED';
           saveCampaign();
         } else heroState.x = 8.62;
@@ -1633,9 +1670,9 @@ async function setup() {
           if (eastGrille) eastGrille.visible = false;
           if (liftShaft) liftShaft.visible = true;
           ringBellVisual();
+          effect('bell');
           status.textContent = 'BELL RUNG // EAST PASSAGE UNSEALED';
           saveCampaign();
-          updateDepthMap();
         }
       } else if (heroState.y <= 0) {
         // Once below the lip a missed jump cannot land by walking out underwater.
@@ -1675,10 +1712,12 @@ async function setup() {
       echoClapper = null;
       status.textContent = 'ECHO STEP ACQUIRED // RETURN TO THE SILENT BELL';
       saveCampaign();
-      updateDepthMap();
+      effect('shard');
+      watch(true);
     }
     if (echoClapper) { echoClapper.userData.spin += dt * 2; echoClapper.rotation.y = echoClapper.userData.spin; echoClapper.position.y = .62 + Math.sin(elapsed * 3) * .08; }
     if (memoryShard && Math.hypot(heroState.x - memoryShard.position.x, heroState.y + 1 - memoryShard.position.y) < .9) {
+      effect('shard');
       const previousMaxHp = heroState.maxHp;
       labProgress.collectedShards[roomIndex] = true;
       labProgress.shards = labProgress.collectedShards.filter(Boolean).length;
@@ -1689,10 +1728,10 @@ async function setup() {
       status.textContent = `MEMORY SHARD RECOVERED // ${heroState.maxHp > previousMaxHp ? 'VITALITY +1' : 'VITALITY RETAINED'} // ${labProgress.shards}/3`;
       updateLabHealth();
       saveCampaign();
-      updateDepthMap();
     }
     if (memoryShard) { memoryShard.rotation.y += dt * 2.2; memoryShard.userData.core.position.y = Math.sin(elapsed * 3) * .08; }
     if (optionalRelic && Math.hypot(heroState.x - optionalRelic.position.x, heroState.y + 1 - optionalRelic.position.y) < .9) {
+      effect('shard');
       const previousMaxHp = heroState.maxHp;
       labProgress.optionalRewards[roomIndex] = true;
       heroState.maxHp = Math.max(heroState.maxHp, earnedMaxHp());
@@ -1745,6 +1784,11 @@ async function setup() {
     }
     updateImpactBursts(dt);
     updateEnemyAI(dt, elapsed);
+    if (heroState.hp < beforeHealth) effect('hurt');
+    if (heroState.grounded && roomIndex === beforeRoom && !waitingAfterFall) {
+      if (inAir) effect('land');
+      else if (Math.floor(heroState.x/1.05) !== Math.floor(beforeX/1.05) && !heroState.dash) effect('step');
+    }
     if (heroState.hp <= 0) respawnLabHero('VANTA FALLEN');
     // Combat recoil and respawns can move the controller after posing the model.
     hero.position.x = heroState.x;
@@ -1768,12 +1812,18 @@ async function setup() {
     if (root.classList.contains('hidden')) { raf = 0; return; }
     raf = requestAnimationFrame(animateLoop);
     const frameDt = Math.min(clock.getDelta(), 1);
+    if (inVision()) return;
     if (depthMapOpen || victoryOverlayOpen) { renderer.render(scene, camera); return; }
-    simAccumulator += frameDt;
+    // Give a new player a little extra reaction time at the first takeoff.
+    // Only the wall clock changes. Every physics step is still 1/120 second.
+    const focus = roomIndex === 0 && learningGap(roomIndex,labProgress) &&
+      heroState.grounded && heroState.vx > 0 && heroState.x > 2.7 && heroState.x < 4.1;
+    simAccumulator += frameDt * (focus ? .38 : 1);
     let stepCount = 0;
     while (simAccumulator >= FIXED_DT && stepCount < 240) {
       simulateTick();
       simAccumulator -= FIXED_DT;
+      if (inVision() || victoryOverlayOpen) { simAccumulator = 0; return; }
       stepCount += 1;
     }
     particles.rotation.y += frameDt * .018;
@@ -1808,15 +1858,15 @@ export async function startCampaign({continueRun = false} = {}) {
   else {
     buildRoom(roomIndex);
     status.textContent = depthComplete ? 'VANTA REMEMBERS YOU // THE DEPTHS REMAIN OPEN' : `${roomLabel} // CONTINUE DESCENT`;
-    updateDepthMap();
   }
   root.classList.remove('hidden');
   victoryOverlayOpen = depthComplete && !continueRun;
   document.querySelector('#depth-victory')?.classList.toggle('hidden', !victoryOverlayOpen);
   // Merely opening Continue must not invalidate the active tab's revision.
   if (!restored || saveRevision === 0) saveCampaign();
-  updateTouchControls();
   if (manualTicks) window.__vantaTest.publishState();
+  if (!continueRun) watch(false);
+  else updateTouchControls();
 }
 
 export function closeDepthPrototype() {
@@ -1826,5 +1876,6 @@ export function closeDepthPrototype() {
   raf = 0;
   depthMapOpen = false;
   victoryOverlayOpen = false;
+  closeGuide();
   document.querySelector('#depth-map')?.classList.add('hidden');
 }

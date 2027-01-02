@@ -8,6 +8,7 @@ import {gapTrace} from '../support/scenarios.mjs';
 import {playCampaign} from '../support/campaign.mjs';
 
 import {issueIdFor, loadIssueIndex} from '../support/issues.mjs';
+import {checkGuide, checkTouchGuide, observeSound} from './guide.mjs';
 import {checkTouchControls} from './touch.mjs';
 import {verifyLoop} from './loop.mjs';
 
@@ -344,6 +345,11 @@ if (browser.error) {
     assert.ok(seen.some(text => /RESET POSITION/.test(text)), `counter cue did not expire: ${seen.join(' | ')}`);
     return {warningIndex, counterIndex, seen};
   }, {manualTicks: true}));
+
+  await run('guide', 'opening, help, audio, first crossing and journal replay', () =>
+    withCampaign(checkGuide,{manualTicks:true,keepIntro:true,initScript:observeSound}));
+  await run('guide', 'touch map, safe double jump practice and return objective', () =>
+    withCampaign(checkTouchGuide,{manualTicks:true,keepIntro:true,touch:true,viewport:{width:390,height:664}}));
 
   await run('touch', 'two-thumb traversal, combat, passages, pause and continue', () =>
     withCampaign(checkTouchControls,{touch:true,manualTicks:true,viewport:{width:390,height:664}}));

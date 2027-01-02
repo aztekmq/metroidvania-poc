@@ -8,6 +8,7 @@
     <link rel="apple-touch-icon" href="assets/echoes-vanta-favicon-source.png" />
     <title>Echoes of Vanta — 2.5D Metroidvania</title>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="guide.css" />
     <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
   </head>
   <body>
@@ -16,6 +17,7 @@
       <div class="scanlines"></div>
 
       <section id="title-screen" class="screen active">
+        <button id="title-help" type="button" aria-controls="depth-map"><kbd>F1</kbd> Help</button>
         <img class="title-pilgrim" src="assets/vanta-pilgrim.png" alt="" />
         <div class="title-copy">
           <h1>Echoes<br /><span>of Vanta</span></h1>
@@ -59,26 +61,30 @@
     </main>
     <section id="depth-prototype" class="depth-prototype hidden" aria-label="Echoes of Vanta unified 2.5D campaign">
       <div class="depth-landscape" aria-hidden="true"></div>
+      <div id="vision-landscape" hidden aria-hidden="true"></div>
       <canvas id="depth-canvas"></canvas>
       <div class="depth-vignette"></div>
       <div class="depth-hud"><span>The Floodline</span><strong>Floodline Wake</strong></div>
       <div id="depth-debug" class="depth-debug hidden"><span class="eyebrow">PROMPT 07 // MAKE THE WORLD REMEMBER</span><span>FLOOD MACHINERY / FRACTURED TRIBUNAL / RETURN ROUTES</span><span id="depth-asset-status">PILGRIM ASSET: LOADING</span><span>BACKQUOTE TO HIDE DEBUG</span></div>
       <div id="depth-victory" class="depth-victory hidden" role="status"><span class="eyebrow">MEMORY TRACE COMPLETE</span><strong>VANTA REMEMBERS<br /><em>YOU.</em></strong><p>The first descent is complete. The depths remain open.</p><button id="depth-victory-close" class="primary-button">Return to title <span>↺</span></button></div>
-      <div id="depth-map" class="depth-map hidden" aria-label="Vanta world map">
-        <span class="tiny-label">Vanta map <span class="map-key">/ M</span></span>
-        <strong data-map-room>CHOIR GALLERY</strong>
-        <span data-map-progress>UNKNOWN RELIC / BELL SILENT</span>
-        <span data-map-seals>1:SEALED  2:SEALED  3:SEALED</span>
-        <div class="depth-map-route"><i data-map-node="0"></i><i data-map-node="1"></i><i data-map-node="2"></i><i data-map-node="3"></i></div>
-        <div class="touch-guide">
-          <p data-map-goal></p>
-          <p>Hold an arrow to move. Tap Jump to cross gaps. Hold a direction and tap Dash to burst forward. Tap Slash to attack.</p>
-          <div class="map-actions">
-            <button type="button" id="map-resume">Resume</button>
-            <button type="button" id="map-title">Return to title</button>
+      <button type="button" id="guide-open" aria-controls="depth-map"><kbd>M</kbd> Map &amp; journal</button>
+      <aside id="lesson" hidden aria-live="polite">
+        <strong></strong><span></span>
+      </aside>
+      <section id="vision" role="dialog" aria-modal="true" aria-labelledby="vision-title" hidden>
+        <button type="button" id="intro-skip">Skip intro</button>
+        <div class="vision-copy">
+          <small id="vision-chapter"></small>
+          <h2 id="vision-title"></h2>
+          <p id="vision-text"></p>
+          <div class="vision-actions">
+            <button type="button" id="try-jump" hidden>Jump</button>
+            <button type="button" id="vision-next">Next</button>
           </div>
+          <div id="vision-progress" aria-hidden="true"><i></i><i></i><i></i></div>
         </div>
-      </div>
+        <div id="demo-cue" aria-live="polite" hidden></div>
+      </section>
       <button id="depth-close" class="depth-close hidden" aria-label="Exit developer depth test">× EXIT TEST</button>
       <div class="depth-vitality" aria-label="Vanta vitality"><span class="tiny-label">VITALITY</span><div id="depth-health-pips"></div></div>
       <div id="depth-status" class="depth-status">LOADING WEBGL SCENE…</div>
@@ -110,6 +116,80 @@
             Jump
           </button>
         </div>
+      </div>
+    </section>
+    <section id="depth-map" class="hidden" role="dialog" aria-modal="true" aria-label="Pilgrim’s guide">
+      <div class="atlas">
+        <header>
+          <span class="atlas-name">Pilgrim’s guide</span>
+          <nav aria-label="Guide pages">
+            <button type="button" data-page="map" aria-controls="map-panel">Map</button>
+            <button type="button" data-page="journal" aria-controls="journal-panel">Journal</button>
+            <button type="button" data-page="controls" aria-controls="controls-panel">Controls</button>
+            <button type="button" data-page="sound" aria-controls="sound-panel">Sound</button>
+            <button type="button" data-page="about" aria-controls="about-panel">About</button>
+          </nav>
+        </header>
+        <div class="atlas-pages">
+          <section id="map-panel" aria-label="World map">
+            <div class="cartography">
+              <div class="chart" role="group" aria-label="Select a chamber to inspect it">
+                <svg viewBox="0 0 600 400" preserveAspectRatio="none" aria-hidden="true"></svg>
+                <div id="rooms"></div>
+              </div>
+              <div class="legend"><span>◆ You</span><span>◎ Goal</span><span>● Visited</span><span>○ Unknown</span></div>
+            </div>
+            <div class="map-notes">
+              <div class="quest"><small>Current objective</small><h2 data-goal-title></h2><p data-map-goal></p></div>
+              <div id="room-card" aria-live="polite"></div>
+            </div>
+          </section>
+          <section id="journal-panel" aria-label="Discoveries" hidden>
+            <div class="journal-intro">
+              <small>The Pilgrim’s vow</small><h2>Remember the drowned</h2>
+              <p>Recover the voices the Warden took from Vanta. Find the silent bell and make it sing again.</p>
+              <button type="button" id="replay-intro">Replay opening</button>
+              <button type="button" id="replay-step" hidden>Practice Echo Step</button>
+            </div>
+            <div id="discoveries"></div>
+          </section>
+          <section id="controls-panel" aria-label="How to play" hidden>
+            <div id="control-list"></div>
+            <div>
+              <small>Field notes</small>
+              <h2>Read the ruins</h2>
+              <p>Walk off a room’s edge to travel. If a ledge is out of reach, remember it. A power you find later may open the way.</p>
+              <p>Jump over red thorns. Watch enemies draw back, evade, then strike while they recover. Face a golden seal and hit it twice.</p>
+              <p>Break cracked walls for relics. Relics and memory shards restore your health and add a vitality diamond. Progress saves at room changes and discoveries.</p>
+              <button type="button" id="toggle-hints" aria-pressed="true">Show hints</button>
+            </div>
+          </section>
+          <section id="sound-panel" aria-label="Sound settings" hidden>
+            <div>
+              <small>Sound settings</small><h2>Echoes of the depths</h2>
+              <p>Adjust the score and the sounds of the world. Your settings are saved on this device.</p>
+              <button type="button" id="mute-all" aria-pressed="false">Mute all</button>
+            </div>
+            <div class="mix">
+              <label>Music <output for="score-volume"></output><input type="range" min="0" max="100" id="score-volume"></label>
+              <label>Effects <output for="effect-volume"></output><input type="range" min="0" max="100" id="effect-volume"></label>
+            </div>
+          </section>
+          <section id="about-panel" aria-label="About Echoes of Vanta" hidden>
+            <div class="about-copy">
+              <small>About the game</small><h2>Echoes of Vanta</h2>
+              <p>A single-player action adventure in a drowned city. You are the Pilgrim. The Warden of Tides has stolen the names of the dead, and only the great bell can call them back.</p>
+              <p>Find your way through four regions, reclaim lost memories and defeat the Warden. When a path seems impossible, explore elsewhere and return with a new ability.</p>
+              <p id="help-tip"></p>
+              <button type="button" id="learn-controls">How to play</button>
+            </div>
+          </section>
+        </div>
+        <footer>
+          <span data-map-progress></span>
+          <button type="button" id="map-title">Return to title</button>
+          <button type="button" id="map-resume">Resume</button>
+        </footer>
       </div>
     </section>
     <script type="module" src="game.js"></script>

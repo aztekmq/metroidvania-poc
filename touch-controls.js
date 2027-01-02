@@ -56,7 +56,6 @@ export function bindTouchControls(press) {
   for (const name of ['pointerup','pointercancel','lostpointercapture']) controls.addEventListener(name, release);
   controls.addEventListener('contextmenu', event => event.preventDefault());
   controls.querySelector('.touch-map').addEventListener('click', () => press('m'));
-  document.querySelector('#map-resume').addEventListener('click', () => press('m'));
 
   return {
     get left() { return left; },

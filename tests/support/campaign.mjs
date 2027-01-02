@@ -34,6 +34,12 @@ export function playCampaign() {
     // Allow 12 simulated seconds per objective, including an entire room
     // crossing or several Warden counter windows.
     if (tick - lastProgressTick > 1440 || state.deaths) break;
+    if (!document.querySelector('#vision').hidden) {
+      if (!echoStep || !document.querySelector('#vision').classList.contains('training')) throw new Error('Unexpected screen during the campaign');
+      move(null);
+      press('Enter');
+      if (!document.querySelector('#vision').hidden) throw new Error('Could not leave Echo Step practice');
+    }
     const returning = echoStep && !bellRung;
     const direction = returning ? -1 : 1;
     const gap = gaps[room][0];

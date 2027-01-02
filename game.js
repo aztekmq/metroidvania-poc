@@ -1,7 +1,8 @@
 import {crops, landscape} from './environment-art.js';
 import {frames, images, pilgrimPose} from './character-art.js';
 
-const touchDevice = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
+import {touchDevice, titleHelp, closeGuide} from './guide.js';
+import {startAudio, stopAudio} from './audio.js';
 document.documentElement.classList.toggle('touch-device', touchDevice);
 const canvas = document.querySelector('#game');
 const ctx = canvas.getContext('2d');
@@ -58,7 +59,13 @@ if (legacy2d) {
 
 function resize(){ dpr=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight; canvas.width=W*dpr; canvas.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); }
 addEventListener('resize',resize); resize();
+document.querySelector('#title-help').onclick = titleHelp;
 addEventListener('keydown',e=>{
+  if (title.classList.contains('active') && ['F1','?'].includes(e.key)) {
+    e.preventDefault();
+    if (!e.repeat) titleHelp();
+    return;
+  }
   if(depthPrototype&&!depthPrototype.classList.contains('hidden'))return;
   const k=e.key.toLowerCase();
   if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
@@ -70,7 +77,10 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 async function launchUnifiedCampaign(continueRun = false) {
+  startAudio();
   title.classList.remove('active');
+  document.querySelector('#game-shell').inert = true;
+  depthPrototype.classList.add('loading');
   hud.classList.add('hidden');
   pauseHint.classList.add('hidden');
   depthPrototype.classList.remove('hidden');
@@ -79,9 +89,13 @@ async function launchUnifiedCampaign(continueRun = false) {
     await lab.startCampaign({continueRun});
   } catch (error) {
     depthPrototype.classList.add('hidden');
+    stopAudio();
+    document.querySelector('#game-shell').inert = false;
     title.classList.add('active');
     document.querySelector('#depth-status').textContent='WEBGL CAMPAIGN UNAVAILABLE — CHECK NETWORK OR GPU';
     console.error(error);
+  } finally {
+    depthPrototype.classList.remove('loading');
   }
 }
 startButton.onclick=()=>{
@@ -93,6 +107,9 @@ continueButton?.addEventListener('click',()=>launchUnifiedCampaign(true));
 depthButton.onclick=async()=>{depthPrototype.classList.remove('hidden');try{const lab=await import('./three-room.js');await lab.openDepthPrototype({developer:true});}catch(error){document.querySelector('#depth-status').textContent='WEBGL TEST UNAVAILABLE — CHECK NETWORK OR GPU';console.error(error);}};
 depthClose.onclick=async()=>{depthPrototype.classList.add('hidden');try{const lab=await import('./three-room.js');lab.closeDepthPrototype();}catch{}};
 async function returnToTitle() {
+  stopAudio();
+  closeGuide();
+  document.querySelector('#game-shell').inert = false;
   const lab = await import('./three-room.js');
   lab.closeDepthPrototype();
   depthPrototype.classList.add('hidden');

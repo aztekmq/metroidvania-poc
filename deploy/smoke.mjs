@@ -28,6 +28,7 @@ try {
   }
   await page.goto(base.href);
   await page.getByRole('button',{name:/Begin descent/i}).click();
+  await page.getByRole('button',{name:'Skip intro'}).click();
   // Poll from Node so the live origin can forbid JavaScript eval.
   async function waitForTickAfter(x) {
     const until = Date.now()+45000;

@@ -51,6 +51,12 @@ export async function openCampaign(browser, server, options = {}) {
     const begin = page.getByRole('button', {name:/Begin descent/i});
     if (options.touch) await begin.tap();
     else await begin.click();
+    const skip = page.getByRole('button', {name:'Skip intro'});
+    await skip.waitFor({timeout:20000});
+    if (!options.keepIntro) {
+      if (options.touch) await skip.tap();
+      else await skip.click();
+    }
     await page.waitForFunction(() => Boolean(window.__prompt03Metrics), null, {timeout: 15000});
   } catch (error) {
     await context.close();

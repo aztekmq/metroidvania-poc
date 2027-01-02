@@ -1,0 +1,216 @@
+/* The illustrated prologue and the Pilgrim’s field guide share the brass
+   and ivory palette of the title screen. */
+:root {
+  --parchment:#fff0d2;
+  --gold:#efc680;
+  --safe-x:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --safe-t:max(10px,env(safe-area-inset-top));
+  --safe-b:max(10px,env(safe-area-inset-bottom));
+}
+[hidden] { display:none !important; }
+:is(#vision,#depth-map) { font:normal clamp(15px,1.2vw,19px)/1.5 Georgia,serif; color:var(--parchment); cursor:default; }
+:is(#vision,#depth-map) h2, #depth-map h3 { font:normal clamp(25px,2.8vw,44px)/1.05 Georgia,serif; margin:.3em 0; letter-spacing:-.025em; color:#fff1d5; }
+:is(#vision,#depth-map) p { margin:.65em 0 1em; color:#d8dcd9; text-wrap:pretty; }
+:is(#vision,#depth-map) small, .atlas-name, #lesson strong {
+  font:600 clamp(10px,.87vw,13px)/1.25 Georgia,serif; color:var(--gold); letter-spacing:.17em; text-transform:uppercase;
+}
+#title-help,#guide-open,:is(#depth-map,#vision) button {
+  border:1px solid #c5a5739c; background:#0b121fda; color:#f0d3a4;
+  min-height:44px; padding:8px 18px; font:600 12px/1.2 Georgia,serif; letter-spacing:.085em;
+  text-transform:uppercase; cursor:pointer; border-radius:3px; touch-action:manipulation;
+}
+#title-help,#guide-open { position:absolute; right:var(--safe-x); top:var(--safe-t); z-index:6; border-radius:8px; padding:8px 14px; }
+#guide-open { top:4vh; right:3.5vw; }
+.touch-device #guide-open,.touch-device #title-help kbd,.depth-prototype:has(#depth-close:not(.hidden)) #guide-open { display:none; }
+#title-help kbd,#guide-open kbd { margin-right:6px; padding:3px 5px; border:1px solid #daba8266; border-radius:3px; }
+:is(#title-help,#guide-open,#depth-map button,#vision button):focus-visible { outline:2px solid white; outline-offset:2px; }
+:is(#depth-map,#vision) button:is(:hover,:active), #title-help:hover,#guide-open:hover { color:#fff5da; border-color:#ffdc9d; background-color:#293338; }
+#depth-map #map-resume,#vision #vision-next {
+  color:#241707; background:linear-gradient(125deg,#f5dfac,#ce9d5a); border:1px solid #ffe0aa;
+  box-shadow:inset 0 0 0 3px #82532152; padding:10px 26px;
+}
+#depth-map #map-resume:hover,#vision #vision-next:hover { filter:brightness(1.1); }
+.loading::after { content:'Descending into Vanta…'; position:absolute; inset:0; z-index:12; display:grid; place-items:center; font:italic 21px Georgia,serif; color:var(--gold); background:linear-gradient(#06101cbb,#040915ea),url(assets/environments/floodline.png) center/cover; }
+.watching > :is(.depth-hud,.depth-vitality,.depth-status,#guide-open,#lesson,.depth-vignette),
+.depth-prototype:has(#depth-victory:not(.hidden)) > :is(#lesson,#guide-open) { visibility:hidden; }
+#vision-landscape { position:absolute; inset:0; background:center/cover; filter:brightness(.72); }
+#vision {
+  position:absolute; z-index:10; inset:0; display:flex; align-items:center;
+  padding:var(--safe-t) max(7vw,var(--safe-x)) var(--safe-b);
+  background:linear-gradient(90deg,#020610f5,#040b16da 33%,#070c1433 63%,transparent 82%),linear-gradient(#04061166,transparent 25% 75%,#030611aa);
+  box-shadow:inset 0 4vh #03070d, inset 0 -4vh #03070d;
+}
+#vision #intro-skip { position:absolute; right:max(3vw,var(--safe-x)); top:max(5.5vh,var(--safe-t)); }
+.vision-copy { width:45%; max-width:540px; }
+#vision h2 { font-size:clamp(36px,5vw,82px); line-height:.99; text-wrap:balance; }
+#vision p { font-size:clamp(17px,1.45vw,23px); line-height:1.55; color:#f2e6d5; }
+#vision-progress { display:flex; gap:6px; width:123px; margin-top:24px; }
+#vision-progress i { flex:1; height:2px; background:#e6ca9136; }
+#vision-progress i.lit { background:#ffd28a; }
+.vision-actions { display:flex; flex-wrap:wrap; gap:9px; }
+#demo-cue { position:absolute; left:72.6%; bottom:11%; transform:translateX(-50%); color:#ffdda3; white-space:nowrap; font:italic clamp(14px,1.5vw,21px) Georgia,serif; text-shadow:0 2px 4px #000; }
+#lesson {
+  z-index:4; position:absolute; left:50%; top:5vh; transform:translateX(-50%); pointer-events:none;
+  width:min(39vw,510px); padding:11px 24px 13px; text-align:center;
+  background:linear-gradient(90deg,transparent,#040b16d9 10% 90%,transparent);
+  text-shadow:0 1px 3px black; color:#fff1da; font:normal clamp(14px,1.25vw,19px)/1.3 Georgia,serif;
+}
+#lesson::after,#lesson::before { content:""; position:absolute; inset:auto 4% 0; height:1px; background:linear-gradient(90deg,transparent,#f9dca1ab,transparent); }
+#lesson::before { top:0; bottom:auto; }
+#lesson strong { display:block; margin-bottom:4px; }
+#touch-controls .suggested { border-color:#ffd487; box-shadow:0 0 16px #ed9e3f87,inset 0 0 0 3px #342211,inset 0 0 0 4px #ffde98; }
+#depth-map {
+  position:fixed; z-index:30; inset:0; height:100dvh; display:grid; place-items:center;
+  padding:var(--safe-t) var(--safe-x) var(--safe-b); background:radial-gradient(ellipse,#060f19aa,#010611ef);
+  backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px);
+}
+.atlas {
+  width:min(1130px,100%); height:min(735px,100%); min-height:0; min-width:0;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; position:relative;
+  background:linear-gradient(105deg,#07101afc,#0b1722ed 57%,#07131ecf),var(--region,url(assets/environments/choir.png)) center/cover;
+  border:1px solid #cfa467b0; outline:1px solid #cfa46738; outline-offset:-6px;
+  box-shadow:0 18px 80px #0009,inset 0 0 80px #01030a8f; padding:0 clamp(17px,3vw,44px);
+}
+.atlas header,.atlas footer,.atlas nav { display:flex; align-items:center; gap:12px; }
+.atlas header,.atlas footer { padding:clamp(9px,2vh,21px) 0; border-bottom:1px solid #e4b27538; }
+.atlas header { justify-content:space-between; }
+.atlas nav { gap:4px; }
+#depth-map nav button { color:#c8c9c7; letter-spacing:.055em; border:0; padding:6px clamp(8px,1.35vw,20px); background:transparent; }
+#depth-map nav [aria-pressed=true] { color:#ffdc9e; box-shadow:inset 0 -2px #f7c374; background:linear-gradient(transparent,#ba863526); }
+.atlas footer { border:0; border-top:1px solid #e4b27538; justify-content:flex-end; }
+.atlas [data-map-progress] { margin-right:auto; color:#ccbb9f; font-size:.92em; }
+#depth-map.from-title [data-map-progress] { visibility:hidden; }
+.atlas-pages { overflow:auto; overscroll-behavior:contain; min-height:0; scrollbar-color:#b18d58 #101621; touch-action:pan-y; }
+.atlas-pages > section { min-height:100%; display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:5%; padding:3% 1%; }
+#depth-map #map-panel { grid-template-columns:minmax(0,1.68fr) minmax(0,1fr); }
+.cartography { min-width:0; }
+.chart { position:relative; isolation:isolate; margin:0; height:clamp(204px,48dvh,425px); }
+.chart svg,#rooms { position:absolute; width:100%; height:100%; inset:0; }
+.chart svg { overflow:visible; filter:drop-shadow(0 1px 2px #04060a); }
+.chart path { fill:none; stroke:#87959b96; stroke-width:1.5; }
+.chart .explored { stroke:#ecc384; stroke-width:2; }
+.chart .shortcut { stroke-dasharray:4 4; stroke:#9ac9ca; }
+.chart .lift { stroke:#ffa752; stroke-width:2; stroke-dasharray:6 3; }
+#rooms { display:grid; grid-template:repeat(4,1fr) / repeat(6,1fr); }
+#depth-map #rooms button { position:relative; display:grid; place-items:center; background:none; border:none; border-radius:5px; padding:0; font-size:15px; min-height:0; font-weight:normal; letter-spacing:0; }
+#rooms span {
+  background:#081320; border:1px solid #5a646b; color:#7b8d96; border-radius:50%;
+  width:clamp(22px,2.2vw,32px); aspect-ratio:1; display:grid; place-items:center;
+  font:16px/1 Georgia,serif;
+}
+#rooms b { font:600 10px/1.05 Georgia,serif; letter-spacing:.08em; position:absolute; top:calc(50% + 19px); background:#0c1825; padding:1px 4px; }
+#rooms .known span { background:#372e27; border-color:#c7975c; color:#f7ca87; }
+#rooms .goal span { border-color:#ffce80; outline:1px solid #f5cb83; outline-offset:3px; color:#ffcb69; box-shadow:0 0 22px #f9ad4475; }
+#rooms .here span { background:#ffda96; border-color:ivory; color:#432b12; box-shadow:0 0 18px #ecab469e; }
+#rooms button[aria-pressed=true] span,#rooms button:hover span { border-color:white; box-shadow:0 0 0 3px #eec48545,0 0 21px #ffbf56a3; }
+.legend { display:flex; justify-content:center; gap:1.4em; font-size:.84em; color:#b4c4c8; margin:1em auto 0; }
+.legend span:nth-child(-n+2) { color:var(--gold); }
+#depth-map h3 { font-size:clamp(20px,2.1vw,33px); }
+#room-card, #discoveries article+article { border-top:1px solid #eac99433; padding-top:1em; }
+#room-card p, #depth-map article p { color:#b5c8cc; }
+#depth-map article:last-child p { margin-bottom:0; }
+#journal-panel { align-items:start; }
+.journal-intro { position:sticky; top:0; padding-right:8%; }
+#discoveries article { padding-bottom:.85em; }
+#journal-panel button { margin:4px 0; }
+#control-list > div { display:flex; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid #d9b57226; color:#d9dedc; }
+#control-list kbd { flex:none; font:600 .92em Georgia,serif; color:#f7c984; min-width:25%; }
+#depth-map #about-panel {
+  display:flex; align-items:center; background:linear-gradient(90deg,#06132111,#07132222),url(assets/vanta-pilgrim.png) 98% 65% / auto 94% no-repeat;
+}
+.about-copy { width:58%; max-width:66ch; text-shadow:0 2px 5px #020510; }
+#about-panel h2,#journal-panel h2 { font-size:clamp(34px,3.8vw,60px); }
+#help-tip { color:#ebcd9e; }
+.mix label { display:block; margin:15px 0; }
+.mix input { width:100%; display:block; height:44px; accent-color:#f4c575; cursor:pointer; touch-action:none; }
+.mix output { float:right; color:var(--gold); font-variant-numeric:tabular-nums; }
+
+@media (max-width:900px), (max-height:600px) {
+  #depth-map { font-size:14px; line-height:1.35; }
+  .atlas { padding:0 16px; }
+  .atlas-name { display:none; }
+  .atlas header { justify-content:center; }
+  .atlas header,.atlas footer { padding:5px 0; }
+  #depth-map button,#depth-map #map-resume { font-size:11px; padding:6px 12px; }
+  .atlas-pages > section { gap:4%; padding:14px 0; }
+  #depth-map #map-panel { grid-template-columns:1.35fr 1fr; }
+  #depth-map #about-panel { background-size:auto 100%,38% auto; }
+  #depth-map h2 { font-size:24px; }
+  #depth-map h3 { font-size:19px; }
+  #depth-map small { font-size:10px; }
+  #depth-map p { margin:.42em 0 .72em; }
+  #room-card { padding-top:8px; }
+  #control-list > div { padding:6px 0; }
+  .chart { height:clamp(184px,43dvh,260px); }
+  #rooms b { font-size:9px; top:calc(50% + 13px); }
+  .legend { font-size:11px; gap:1em; }
+  #lesson { font-size:13px; top:var(--safe-t); width:41vw; padding:7px 14px; }
+  #lesson strong { font-size:10px; margin-bottom:2px; }
+  #vision { padding-inline:max(5vw,var(--safe-x)); }
+  #vision p { font-size:16px; margin:.6em 0 .9em; line-height:1.38; }
+  #vision h2 { font-size:clamp(28px,4.3vw,41px); }
+  #vision button,#vision #vision-next { padding:7px 12px; font-size:11px; }
+  #vision-progress { margin-top:14px; }
+  #guide-open { padding:6px 9px; font-size:10px; }
+}
+@media (max-height:460px) and (orientation:landscape) {
+  #depth-map { padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom); font-size:13px; }
+  #depth-map header,#depth-map footer { padding:2px 0; }
+  .atlas-pages > section { padding:6px 0 12px; }
+  #depth-map #map-panel { align-items:start; }
+  #depth-map h2 { font-size:21px; }
+  #depth-map h3 { font-size:17px; }
+  .chart { height:clamp(176px,54dvh,235px); }
+  .legend { margin-top:4px; }
+  #depth-map article p { line-height:1.3; }
+  .journal-intro { position:static; padding-right:0; }
+  #vision { box-shadow:none; }
+  .vision-copy { width:50%; }
+  #vision p { font-size:clamp(13px,2.15vw,16px); }
+  #vision h2 { font-size:clamp(24px,4vw,36px); }
+  #vision #intro-skip { top:var(--safe-t); }
+  #lesson { top:calc(var(--safe-t) + 43px); width:min(58vw,400px); font-size:13px; padding:5px 16px; }
+  #lesson strong { font-size:10px; }
+  .touch-device .depth-hud { max-width:45vw; }
+  .touch-device .depth-vitality .health-pip { width:9px; }
+  .touch-device .depth-vitality #depth-health-pips { gap:6px; }
+}
+@media (orientation:portrait), (max-width:565px) {
+  #depth-map { padding-inline:env(safe-area-inset-left) env(safe-area-inset-right); padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom); }
+  #depth-map .atlas { padding:0 13px; }
+  .atlas-name, .atlas [data-map-progress] { display:none; }
+  .atlas nav { width:100%; gap:0; justify-content:space-evenly; }
+  #depth-map nav button { font-size:clamp(10px,2.75vw,13px); padding-inline:3px; letter-spacing:.015em; }
+  #depth-map footer { justify-content:center; }
+  #depth-map footer button { flex:1; padding-inline:5px; }
+  #depth-map .atlas-pages > section { display:flex; align-items:stretch; flex-direction:column; justify-content:flex-start; gap:16px; padding:15px 6px 22px; }
+  .journal-intro { position:static; padding-right:0; }
+  #depth-map #about-panel { justify-content:flex-end; background:linear-gradient(0deg,#091423 52%,transparent 85%),url(assets/vanta-pilgrim.png) center top/auto 65% no-repeat; padding-top:min(30vh,270px); }
+  .about-copy { width:100%; }
+  #depth-map #map-panel { gap:14px; padding-top:6px; }
+  .chart { height:clamp(184px,34dvh,310px); }
+  .legend { margin-top:6px; font-size:12px; }
+  #lesson { top:calc(var(--safe-t) + 86px); width:94%; font-size:15px; padding:10px 22px; }
+  .touch-device .depth-status { top:auto; bottom:calc(var(--inset-bottom) + var(--reach) + 6px); width:92%; }
+  .touch-device .depth-vitality .health-pip { width:10px; }
+  .touch-device .depth-vitality #depth-health-pips { gap:7px; }
+  #guide-open { right:10px; top:12px; }
+}
+@media (orientation:portrait) {
+  #vision { align-items:flex-end; padding-bottom:max(6dvh,var(--safe-b)); text-align:center;
+    background:linear-gradient(transparent 22%,#060d1838 40%,#040913ee 58%,#020611 95%); box-shadow:inset 0 2vh #020612; }
+  .vision-copy { margin:0 auto; width:100%; }
+  #vision h2 { font-size:clamp(27px,8.4vw,52px); }
+  #vision p { font-size:clamp(14px,4.1vw,20px); }
+  #vision-progress { margin-inline:auto; }
+  .vision-actions { justify-content:center; }
+  #demo-cue { left:50%; bottom:51%; font-size:16px; }
+  #vision #intro-skip { top:max(var(--safe-t),3vh); }
+  #title-screen #title-help { top:max(14px,var(--safe-t)); }
+}
+@media (max-height:355px) {
+  #vision-progress { display:none; }
+  #vision h2 { margin:.12em 0; }
+  #vision button,#vision #vision-next { font-size:10px; padding:6px 8px; }
+  #lesson { font-size:12px; }
+}
